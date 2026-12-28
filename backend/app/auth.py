@@ -124,7 +124,7 @@ def set_session_cookie(response: Response, token: str) -> None:
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False,  # localhost HTTP in hackathon dev; set True behind HTTPS in prod
+        secure=False,  # localhost HTTP in local development; set True behind HTTPS in prod
         max_age=SESSION_TTL_DAYS * 24 * 3600,
         path="/",
     )

@@ -361,7 +361,7 @@ export default function LandingPage() {
                 "Image and scanned PDF extraction require an optional LLM_API_KEY configured on the server.",
                 "Template parsing targets LedgerGuard's layout; other layouts fall back to LLM or manual editing.",
                 "Vendor email drafts are editable templates only — LedgerGuard never sends emails automatically.",
-                "Uses a single-process local database suitable for hackathon/demo scale, not concurrent production traffic.",
+                "Uses a single-process local database suitable for prototype and demo scale, not concurrent production traffic.",
               ].map((item) => (
                 <li
                   key={item}

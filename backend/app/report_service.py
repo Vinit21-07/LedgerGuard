@@ -197,7 +197,7 @@ def generate_review_report_pdf(payload: ExportReportRequest) -> bytes:
             page.draw_rect(banner, color=(0.75, 0.45, 0.0), fill=(1.0, 0.96, 0.88))
             page.insert_text(
                 (margin_x + 8, y + 6),
-                "DEMO DATA — SYNTHETIC DOCUMENTS USED FOR HACKATHON DEMONSTRATION",
+                "DEMO DATA — SYNTHETIC DOCUMENTS USED FOR DEMONSTRATION",
                 fontsize=8.5,
                 color=(0.55, 0.25, 0.0),
             )

@@ -75,7 +75,7 @@ def generate_synthetic_vendor_agreement_pdf() -> bytes:
             page.draw_rect(banner_rect, color=(0.75, 0.35, 0.0), fill=(1.0, 0.95, 0.85))
             page.insert_text(
                 (52, 51),
-                "SYNTHETIC DEMO CONTRACT - FOR HACKATHON TESTING ONLY (NOT LEGAL ADVICE)",
+                "SYNTHETIC DEMO CONTRACT - FOR EVALUATION TESTING ONLY (NOT LEGAL ADVICE)",
                 fontsize=9.5,
                 color=(0.6, 0.25, 0.0),
             )
