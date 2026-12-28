@@ -150,6 +150,21 @@ class InvoiceRecord(Base):
     )
 
 
+class AuthRateLimit(Base):
+    """Database-backed auth rate-limit events (serverless-safe, zero in-memory state)."""
+
+    __tablename__ = "auth_rate_limits"
+    __table_args__ = (
+        Index("ix_auth_rate_limits_key_ts", "bucket_key", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bucket_key: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
 class AuditEvent(Base):
     """Workspace tamper-evident audit log entry (SHA-256 hash chain; NOT a blockchain).
 

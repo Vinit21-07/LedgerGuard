@@ -10,6 +10,8 @@ from uuid import uuid4
 import pymupdf
 from fastapi import HTTPException, UploadFile, status
 
+from app.storage_service import LocalStorageBackend, StorageBackend
+
 PDF_SIGNATURE = b"%PDF-"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JPEG_SIGNATURE = b"\xff\xd8\xff"
@@ -85,20 +87,22 @@ async def read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
 def _persist_file(
     raw_bytes: bytes,
     ext: str,
+    mime_type: str,
     original_filename: str | None,
     upload_dir: Path,
     page_count: int,
     extracted_pages: list[ExtractedPage],
     doc_status: str,
+    storage: StorageBackend | None = None,
 ) -> ProcessedPdf:
     document_id = str(uuid4())
     stored_filename = f"{uuid4().hex}{ext}"
     safe_original_name = sanitize_display_filename(original_filename)
     sha256_hash = hashlib.sha256(raw_bytes).hexdigest()
 
-    upload_dir.mkdir(parents=True, exist_ok=True)
+    active_storage = storage if storage is not None else LocalStorageBackend(upload_dir)
+    active_storage.put(stored_filename, raw_bytes, mime_type)
     stored_path = (upload_dir / stored_filename).resolve()
-    stored_path.write_bytes(raw_bytes)
 
     return ProcessedPdf(
         document_id=document_id,
@@ -120,6 +124,7 @@ def validate_and_extract_pdf(
     max_bytes: int,
     max_pages: int,
     vision_caller: Callable[[bytes, str], tuple[str | None, str]] | None = None,
+    storage: StorageBackend | None = None,
 ) -> ProcessedPdf:
     """Validate PDF/PNG/JPG signature/size/pages/encryption, extract text (using vision
     LLM fallback for images and scanned PDFs), and persist under a random filename.
@@ -175,6 +180,7 @@ def validate_and_extract_pdf(
         return _persist_file(
             raw_bytes=raw_bytes,
             ext=ext,
+            mime_type=mime_type,
             original_filename=original_filename,
             upload_dir=upload_dir,
             page_count=1,
@@ -182,6 +188,7 @@ def validate_and_extract_pdf(
                 ExtractedPage(page_number=1, text_content=text, char_count=len(text.strip()))
             ],
             doc_status="vision_extracted",
+            storage=storage,
         )
 
     # PDF upload -> PyMuPDF text extraction, vision fallback if scanned/text-less
@@ -272,9 +279,11 @@ def validate_and_extract_pdf(
     return _persist_file(
         raw_bytes=raw_bytes,
         ext=".pdf",
+        mime_type="application/pdf",
         original_filename=original_filename,
         upload_dir=upload_dir,
         page_count=page_count,
         extracted_pages=extracted_pages,
         doc_status=doc_status,
+        storage=storage,
     )

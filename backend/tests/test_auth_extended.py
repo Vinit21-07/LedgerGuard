@@ -81,7 +81,12 @@ def test_csrf_protection_blocks_missing_or_bad_header(auth_ext_env):
 def test_login_rate_limiting_returns_429(auth_ext_env):
     app, _ = auth_ext_env
     app.state.rate_limiter.max_attempts = 3
-    app.state.rate_limiter.reset()
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        app.state.rate_limiter.reset(db)
+    finally:
+        db.close()
 
     with TestClient(app) as client:
         for _ in range(3):

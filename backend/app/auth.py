@@ -117,14 +117,14 @@ def create_session(db: Session, user: User) -> str:
     return token
 
 
-def set_session_cookie(response: Response, token: str) -> None:
+def set_session_cookie(response: Response, token: str, *, secure: bool = False) -> None:
     csrf_token = secrets.token_urlsafe(24)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False,  # localhost HTTP in local development; set True behind HTTPS in prod
+        secure=secure,
         max_age=SESSION_TTL_DAYS * 24 * 3600,
         path="/",
     )
@@ -133,15 +133,15 @@ def set_session_cookie(response: Response, token: str) -> None:
         value=csrf_token,
         httponly=False,  # readable by frontend JS for double-submit CSRF header
         samesite="lax",
-        secure=False,
+        secure=secure,
         max_age=SESSION_TTL_DAYS * 24 * 3600,
         path="/",
     )
 
 
-def clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax")
-    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", samesite="lax")
+def clear_session_cookie(response: Response, *, secure: bool = False) -> None:
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax", secure=secure)
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", samesite="lax", secure=secure)
 
 
 def verify_csrf_token(request: Request) -> None:

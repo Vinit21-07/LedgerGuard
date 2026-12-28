@@ -34,7 +34,7 @@ from app.auth import (
     verify_password,
 )
 from app.config import Settings, get_settings
-from app.google_auth import LoginRateLimiter, verify_google_id_token
+from app.google_auth import DbRateLimiter, verify_google_id_token
 from app.contract_llm import call_optional_llm
 from app.contract_review import run_contract_review
 from app.contract_schemas import ContractReviewResponse
@@ -53,6 +53,7 @@ from app.report_service import (
     generate_review_report_pdf,
 )
 from app.schemas import DocumentDetailOut, DocumentSummaryOut, HealthLimits, HealthResponse
+from app.storage_service import get_storage_backend
 from app.synthetic_pdfs import generate_synthetic_invoice_pdf, generate_synthetic_po_pdf
 from app.vision_extract import VISION_VERIFY_LABEL, extract_text_from_image_vision
 
@@ -103,23 +104,27 @@ def _to_auth_user_out(user: User, org: Organization) -> AuthUserOut:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
-    settings.upload_path.mkdir(parents=True, exist_ok=True)
-    Base.metadata.create_all(bind=engine)
-    # Safe SQLite column additions for existing local DB files
-    with engine.begin() as conn:
-        for stmt in (
-            "ALTER TABLE organizations ADD COLUMN invite_code VARCHAR(32)",
-            "ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'",
-        ):
-            try:
-                conn.exec_driver_sql(stmt)
-            except Exception:
-                pass
-    db = SessionLocal()
-    try:
-        ensure_demo_account(db, settings)
-    finally:
-        db.close()
+    settings.validate_production_settings()
+    if not settings.uses_supabase_storage:
+        settings.upload_path.mkdir(parents=True, exist_ok=True)
+    if settings.is_sqlite:
+        Base.metadata.create_all(bind=engine)
+        # Safe SQLite column additions for existing local DB files
+        with engine.begin() as conn:
+            for stmt in (
+                "ALTER TABLE organizations ADD COLUMN invite_code VARCHAR(32)",
+                "ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'",
+            ):
+                try:
+                    conn.exec_driver_sql(stmt)
+                except Exception:
+                    pass
+    if settings.is_sqlite:
+        db = SessionLocal()
+        try:
+            ensure_demo_account(db, settings)
+        finally:
+            db.close()
     yield
 
 
@@ -141,7 +146,7 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type", "Accept", CSRF_HEADER_NAME],
     )
 
-    rate_limiter = LoginRateLimiter(max_attempts=10, window_seconds=60)
+    rate_limiter = DbRateLimiter(max_attempts=10, window_seconds=60)
     app.state.rate_limiter = rate_limiter
 
     CSRF_EXEMPT_PATHS = {
@@ -167,10 +172,10 @@ def create_app() -> FastAPI:
                 )
         return await call_next(request)
 
-    def _enforce_rate_limit(request: Request, bucket_suffix: str = "") -> None:
+    def _enforce_rate_limit(request: Request, db: Session, bucket_suffix: str = "") -> None:
         client_ip = request.client.host if request.client else "unknown"
         key = f"{client_ip}:{bucket_suffix.lower()}"
-        allowed, retry_after = rate_limiter.check_and_record(key)
+        allowed, retry_after = rate_limiter.check_and_record(db, key)
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -218,9 +223,10 @@ def create_app() -> FastAPI:
         request: Request,
         response: Response,
         db: Session = Depends(get_db),
+        cfg: Settings = Depends(get_settings),
     ) -> AuthUserOut:
         normalized_email = payload.email.strip().lower()
-        _enforce_rate_limit(request, normalized_email)
+        _enforce_rate_limit(request, db, normalized_email)
 
         existing = db.execute(
             select(User).where(User.email == normalized_email)
@@ -264,7 +270,7 @@ def create_app() -> FastAPI:
         db.refresh(user)
 
         token = create_session(db, user)
-        set_session_cookie(response, token)
+        set_session_cookie(response, token, secure=cfg.is_production)
         return _to_auth_user_out(user, org)
 
     @app.post("/api/auth/login", response_model=AuthUserOut, tags=["auth"])
@@ -273,9 +279,10 @@ def create_app() -> FastAPI:
         request: Request,
         response: Response,
         db: Session = Depends(get_db),
+        cfg: Settings = Depends(get_settings),
     ) -> AuthUserOut:
         normalized_email = payload.email.strip().lower()
-        _enforce_rate_limit(request, normalized_email)
+        _enforce_rate_limit(request, db, normalized_email)
 
         user = db.execute(
             select(User).where(User.email == normalized_email)
@@ -290,7 +297,7 @@ def create_app() -> FastAPI:
             select(Organization).where(Organization.id == user.organization_id)
         ).scalar_one()
         token = create_session(db, user)
-        set_session_cookie(response, token)
+        set_session_cookie(response, token, secure=cfg.is_production)
         return _to_auth_user_out(user, org)
 
     @app.post("/api/auth/google", response_model=AuthUserOut, tags=["auth"])
@@ -301,7 +308,7 @@ def create_app() -> FastAPI:
         db: Session = Depends(get_db),
         cfg: Settings = Depends(get_settings),
     ) -> AuthUserOut:
-        _enforce_rate_limit(request, "google")
+        _enforce_rate_limit(request, db, "google")
         try:
             claims = verify_google_id_token(
                 payload.credential, cfg.GOOGLE_CLIENT_ID or ""
@@ -343,7 +350,7 @@ def create_app() -> FastAPI:
             ).scalar_one()
 
         token = create_session(db, user)
-        set_session_cookie(response, token)
+        set_session_cookie(response, token, secure=cfg.is_production)
         return _to_auth_user_out(user, org)
 
     @app.post("/api/auth/invite/rotate", response_model=AuthUserOut, tags=["auth"])
@@ -370,7 +377,7 @@ def create_app() -> FastAPI:
     ) -> AuthUserOut:
         org, user = ensure_demo_account(db, cfg)
         token = create_session(db, user)
-        set_session_cookie(response, token)
+        set_session_cookie(response, token, secure=cfg.is_production)
         return _to_auth_user_out(user, org)
 
     @app.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT, tags=["auth"])
@@ -378,6 +385,7 @@ def create_app() -> FastAPI:
         response: Response,
         auth: AuthContext = Depends(get_current_session),
         db: Session = Depends(get_db),
+        cfg: Settings = Depends(get_settings),
     ) -> None:
         sess = db.execute(
             select(UserSession).where(UserSession.token == auth.session_token)
@@ -385,7 +393,7 @@ def create_app() -> FastAPI:
         if sess is not None:
             db.delete(sess)
             db.commit()
-        clear_session_cookie(response)
+        clear_session_cookie(response, secure=cfg.is_production)
 
     @app.get("/api/auth/me", response_model=AuthUserOut, tags=["auth"])
     def get_me(auth: AuthContext = Depends(get_current_session)) -> AuthUserOut:
@@ -399,7 +407,7 @@ def create_app() -> FastAPI:
             workspace_mode="demo",
             workspace_id=cfg.DEMO_WORKSPACE_ID,
             limits=HealthLimits(
-                max_upload_bytes=cfg.MAX_UPLOAD_BYTES,
+                max_upload_bytes=cfg.effective_max_upload_bytes,
                 max_pdf_pages=cfg.MAX_PDF_PAGES,
             ),
         )
@@ -416,17 +424,20 @@ def create_app() -> FastAPI:
         db: Session = Depends(get_db),
         cfg: Settings = Depends(get_settings),
     ) -> DocumentDetailOut:
-        raw_bytes = await read_upload_with_limit(file, cfg.MAX_UPLOAD_BYTES)
+        max_bytes = cfg.effective_max_upload_bytes
+        raw_bytes = await read_upload_with_limit(file, max_bytes)
 
+        storage = get_storage_backend(cfg)
         processed = validate_and_extract_pdf(
             raw_bytes=raw_bytes,
             original_filename=file.filename,
             upload_dir=cfg.upload_path,
-            max_bytes=cfg.MAX_UPLOAD_BYTES,
+            max_bytes=max_bytes,
             max_pages=cfg.MAX_PDF_PAGES,
             vision_caller=lambda img_bytes, mime: extract_text_from_image_vision(
                 img_bytes, mime, cfg
             ),
+            storage=storage,
         )
 
         # Organization ID is ALWAYS derived from the server session — never from client input.
@@ -456,8 +467,7 @@ def create_app() -> FastAPI:
             db.refresh(document)
         except Exception:
             db.rollback()
-            if processed.stored_path.exists():
-                processed.stored_path.unlink(missing_ok=True)
+            storage.delete(processed.stored_filename)
             raise
 
         _log_event(
@@ -536,12 +546,11 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Document not found.",
             )
-        stored_path = (cfg.upload_path / doc.stored_filename).resolve()
+        stored_filename = doc.stored_filename
         deleted_name = doc.original_filename
         db.delete(doc)
         db.commit()
-        if stored_path.exists():
-            stored_path.unlink(missing_ok=True)
+        get_storage_backend(cfg).delete(stored_filename)
         _log_event(
             db,
             auth.organization.id,
@@ -601,12 +610,14 @@ def create_app() -> FastAPI:
         org_id: str,
         is_demo: bool,
     ) -> Document:
+        storage = get_storage_backend(cfg)
         processed = validate_and_extract_pdf(
             raw_bytes=raw_bytes,
             original_filename=filename,
             upload_dir=cfg.upload_path,
-            max_bytes=cfg.MAX_UPLOAD_BYTES,
+            max_bytes=cfg.effective_max_upload_bytes,
             max_pages=cfg.MAX_PDF_PAGES,
+            storage=storage,
         )
         document = Document(
             id=processed.document_id,
@@ -633,8 +644,7 @@ def create_app() -> FastAPI:
             db.refresh(document)
         except Exception:
             db.rollback()
-            if processed.stored_path.exists():
-                processed.stored_path.unlink(missing_ok=True)
+            storage.delete(processed.stored_filename)
             raise
 
         stmt = (
@@ -1009,10 +1019,9 @@ def create_app() -> FastAPI:
         )
         replaced_count = 0
         for old_doc in old_demo_docs:
-            old_path = (cfg.upload_path / old_doc.stored_filename).resolve()
+            old_key = old_doc.stored_filename
             db.delete(old_doc)
-            if old_path.exists():
-                old_path.unlink(missing_ok=True)
+            get_storage_backend(cfg).delete(old_key)
             replaced_count += 1
         if replaced_count > 0:
             db.commit()
@@ -1155,10 +1164,9 @@ def create_app() -> FastAPI:
         )
         deleted_docs = 0
         for d in docs:
-            path = (cfg.upload_path / d.stored_filename).resolve()
+            old_key = d.stored_filename
             db.delete(d)
-            if path.exists():
-                path.unlink(missing_ok=True)
+            get_storage_backend(cfg).delete(old_key)
             deleted_docs += 1
 
         old_events = (

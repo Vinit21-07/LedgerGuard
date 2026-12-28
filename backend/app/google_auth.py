@@ -1,11 +1,73 @@
 import time
 from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.models import AuthRateLimit
 
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+
+
+class DbRateLimiter:
+    """Serverless-safe database-backed sliding-window rate limiter.
+
+    Stores attempt timestamps in `auth_rate_limits` so cold starts and multiple
+    serverless instances share consistent rate-limit state with no in-memory state.
+    """
+
+    def __init__(self, max_attempts: int = 10, window_seconds: int = 60) -> None:
+        self.max_attempts = max_attempts
+        self.window_seconds = window_seconds
+
+    def check_and_record(self, db: Session, key: str) -> tuple[bool, int]:
+        """Return (allowed, retry_after_seconds)."""
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(seconds=self.window_seconds)
+
+        # Prune expired rows for this key
+        db.execute(
+            delete(AuthRateLimit).where(
+                AuthRateLimit.bucket_key == key,
+                AuthRateLimit.created_at <= cutoff,
+            )
+        )
+
+        count = db.execute(
+            select(func.count(AuthRateLimit.id)).where(
+                AuthRateLimit.bucket_key == key,
+                AuthRateLimit.created_at > cutoff,
+            )
+        ).scalar_one()
+
+        if count >= self.max_attempts:
+            oldest = db.execute(
+                select(func.min(AuthRateLimit.created_at)).where(
+                    AuthRateLimit.bucket_key == key,
+                    AuthRateLimit.created_at > cutoff,
+                )
+            ).scalar_one()
+            if oldest is not None:
+                if oldest.tzinfo is None:
+                    oldest = oldest.replace(tzinfo=timezone.utc)
+                elapsed = (now - oldest).total_seconds()
+                retry_after = max(1, int(self.window_seconds - elapsed))
+            else:
+                retry_after = self.window_seconds
+            db.commit()
+            return False, retry_after
+
+        db.add(AuthRateLimit(bucket_key=key, created_at=now))
+        db.commit()
+        return True, 0
+
+    def reset(self, db: Session) -> None:
+        db.execute(delete(AuthRateLimit))
+        db.commit()
 
 
 class LoginRateLimiter:
