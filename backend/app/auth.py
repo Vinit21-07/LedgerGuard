@@ -1,0 +1,192 @@
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.database import get_db
+from app.models import Organization, User, UserSession
+
+SESSION_COOKIE_NAME = "lg_session"
+CSRF_COOKIE_NAME = "lg_csrf"
+CSRF_HEADER_NAME = "X-CSRF-Token"
+SESSION_TTL_DAYS = 7
+DEMO_USER_EMAIL = "demo@ledgerguard.local"
+DEMO_USER_NAME = "Demo Reviewer"
+DEMO_ORG_NAME = "Demo MSME Workspace"
+
+
+def generate_invite_code() -> str:
+    """Generate a readable, high-entropy organisation invite code (e.g., LG-AB12-CD34)."""
+    raw = secrets.token_hex(4).upper()
+    return f"LG-{raw[:4]}-{raw[4:]}"
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    user: User
+    organization: Organization
+    session_token: str
+
+
+def hash_password(password: str) -> str:
+    """Hash a password using stdlib scrypt with a random 16-byte salt."""
+    salt = secrets.token_bytes(16)
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return f"scrypt${salt.hex()}${derived.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verify a password against a stored scrypt hash using constant-time comparison."""
+    parts = stored_hash.split("$")
+    if len(parts) != 3 or parts[0] != "scrypt":
+        return False
+    try:
+        salt = bytes.fromhex(parts[1])
+        expected = bytes.fromhex(parts[2])
+    except ValueError:
+        return False
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return hmac.compare_digest(derived, expected)
+
+
+def _as_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def ensure_demo_account(db: Session, cfg: Settings) -> tuple[Organization, User]:
+    """Idempotently ensure the one-click demo organization and demo user exist."""
+    org = db.execute(
+        select(Organization).where(Organization.id == cfg.DEMO_WORKSPACE_ID)
+    ).scalar_one_or_none()
+    if org is None:
+        org = Organization(
+            id=cfg.DEMO_WORKSPACE_ID,
+            name=DEMO_ORG_NAME,
+            invite_code=generate_invite_code(),
+            is_demo=True,
+        )
+        db.add(org)
+        db.commit()
+        db.refresh(org)
+    elif not org.invite_code:
+        org.invite_code = generate_invite_code()
+        db.commit()
+        db.refresh(org)
+
+    user = db.execute(
+        select(User).where(User.email == DEMO_USER_EMAIL)
+    ).scalar_one_or_none()
+    if user is None:
+        user = User(
+            id=str(uuid4()),
+            organization_id=org.id,
+            email=DEMO_USER_EMAIL,
+            full_name=DEMO_USER_NAME,
+            # Random unusable password so demo login is strictly via the dedicated one-click route
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            role="admin",
+            is_demo=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    return org, user
+
+
+def create_session(db: Session, user: User) -> str:
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)
+    sess = UserSession(
+        token=token,
+        user_id=user.id,
+        organization_id=user.organization_id,
+        expires_at=expires_at,
+    )
+    db.add(sess)
+    db.commit()
+    return token
+
+
+def set_session_cookie(response: Response, token: str) -> None:
+    csrf_token = secrets.token_urlsafe(24)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=False,  # localhost HTTP in hackathon dev; set True behind HTTPS in prod
+        max_age=SESSION_TTL_DAYS * 24 * 3600,
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,  # readable by frontend JS for double-submit CSRF header
+        samesite="lax",
+        secure=False,
+        max_age=SESSION_TTL_DAYS * 24 * 3600,
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", samesite="lax")
+
+
+def verify_csrf_token(request: Request) -> None:
+    """Validate double-submit CSRF token on state-changing requests."""
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    header_token = request.headers.get(CSRF_HEADER_NAME)
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF verification failed. Missing or invalid X-CSRF-Token header.",
+        )
+
+
+def get_current_session(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AuthContext:
+    """Resolve authenticated user and organization STRICTLY from the HTTP-only session cookie."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Please sign in.",
+        )
+
+    sess = db.execute(
+        select(UserSession).where(UserSession.token == token)
+    ).scalar_one_or_none()
+    if sess is None or _as_utc(sess.expires_at) <= datetime.now(timezone.utc):
+        if sess is not None:
+            db.delete(sess)
+            db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired or invalid. Please sign in again.",
+        )
+
+    user = db.execute(select(User).where(User.id == sess.user_id)).scalar_one_or_none()
+    org = db.execute(
+        select(Organization).where(Organization.id == sess.organization_id)
+    ).scalar_one_or_none()
+    if user is None or org is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session user or organization no longer exists.",
+        )
+
+    return AuthContext(user=user, organization=org, session_token=token)

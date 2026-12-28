@@ -1,0 +1,65 @@
+[
+  {
+    "id": "CL-PAY-01",
+    "clause_type": "payment",
+    "title": "Overdue Late Fee & Compounding",
+    "keywords": ["payment", "late fee", "overdue", "interest", "compounded", "recovery", "invoice", "30 days", "45 days"],
+    "guidance": "Check whether late-fee interest compounds or exceeds reasonable commercial norms; confirm alignment with agreed credit period."
+  },
+  {
+    "id": "CL-REN-01",
+    "clause_type": "renewal",
+    "title": "Auto-Renewal Lock-In",
+    "keywords": ["renewal", "auto-renewal", "automatically renew", "12-month", "successive", "non-renewal", "expiration"],
+    "guidance": "Automatic renewal for a full 12-month term can trap MSME cash flow if cancellation windows are missed. Prefer mutual written renewal or advance reminders."
+  },
+  {
+    "id": "CL-TRM-01",
+    "clause_type": "termination",
+    "title": "Extended Cancellation Notice",
+    "keywords": ["termination", "cancellation", "notice", "90 days", "convenience", "early termination", "remaining fee"],
+    "guidance": "Long notice periods (e.g., 90 days) delay exiting underperforming vendors. Confirm breach-termination rights and pro-rata refunds."
+  },
+  {
+    "id": "CL-PRC-01",
+    "clause_type": "price_change",
+    "title": "Unilateral Price Revision",
+    "keywords": ["price", "revision", "unilaterally", "increase", "unit pricing", "without consent", "fees"],
+    "guidance": "One-sided mid-term price increases create unbudgeted cost exposure. Request an annual cap, advance notice, and exit option."
+  },
+  {
+    "id": "CL-IND-01",
+    "clause_type": "indemnity",
+    "title": "Broad or Uncapped Indemnity",
+    "keywords": ["indemnify", "indemnification", "hold harmless", "any and all claims", "third parties", "no monetary cap", "uncapped"],
+    "guidance": "Uncapped indemnity for third-party claims can exceed contract value dramatically. Narrow to direct breach/negligence and cap liability."
+  },
+  {
+    "id": "CL-LIA-01",
+    "clause_type": "liability",
+    "title": "Asymmetric Limitation of Liability",
+    "keywords": ["liability", "aggregate liability", "limitation", "consequential damages", "indirect", "exceed"],
+    "guidance": "Verify whether the vendor's liability cap is mutual and proportionate to risk, with standard carve-outs for confidentiality and willful misconduct."
+  },
+  {
+    "id": "CL-CNF-01",
+    "clause_type": "confidentiality",
+    "title": "Confidentiality & Survival Period",
+    "keywords": ["confidential", "confidentiality", "non-disclosure", "disclose", "non-public", "survival", "3 years"],
+    "guidance": "Ensure mutual protection with standard exclusions for publicly known info, independent development, and legal disclosure requirements."
+  },
+  {
+    "id": "CL-IP-01",
+    "clause_type": "ip",
+    "title": "Intellectual Property & License Scope",
+    "keywords": ["intellectual property", "sole property", "license", "deliverables", "pre-existing", "non-exclusive"],
+    "guidance": "Confirm whether custom deliverables paid for by your business transfer ownership or grant a perpetual usage license after the term ends."
+  },
+  {
+    "id": "CL-DSP-01",
+    "clause_type": "dispute",
+    "title": "Dispute Resolution & Arbitration Seat",
+    "keywords": ["dispute", "arbitration", "jurisdiction", "seated", "conciliation", "binding", "english"],
+    "guidance": "Check that the arbitration seat and governing jurisdiction are practical and affordable for your MSME, ideally with an escalation step first."
+  }
+]
