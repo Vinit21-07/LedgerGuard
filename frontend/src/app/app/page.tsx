@@ -7,6 +7,7 @@ import AuditPanel from "@/components/AuditPanel";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import ContractReviewPanel from "@/components/ContractReviewPanel";
 import DocumentsView from "@/components/DocumentsView";
+import NewCheckView from "@/components/NewCheckView";
 import OverviewView, {
   DerivedFindingRow,
   WorkspaceStats,
@@ -15,6 +16,7 @@ import ReportsView from "@/components/ReportsView";
 import SettingsView from "@/components/SettingsView";
 import Sidebar, { NavSection } from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
+import VendorsView from "@/components/VendorsView";
 import {
   AuditEventRecord,
   authLogout,
@@ -42,12 +44,34 @@ const EMPTY_STATS: WorkspaceStats = {
   openFindings: 0,
   invoiceDiscrepancies: 0,
   contractClausesFlagged: 0,
+  invoicesToHold: 0,
+  holdTotalDiff: null,
+  contractsToReview: 0,
 };
+
+function parseDecimalToPaise(raw: string | null | undefined): bigint | null {
+  if (!raw) return null;
+  const match = raw.trim().match(/^([+-])?(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const sign = match[1] === "-" ? BigInt(-1) : BigInt(1);
+  const rupees = BigInt(match[2]);
+  const paiseStr = (match[3] ?? "").padEnd(2, "0").slice(0, 2);
+  return sign * (rupees * BigInt(100) + BigInt(paiseStr));
+}
+
+function formatPaiseToSignedDecimal(paise: bigint): string {
+  const sign = paise < BigInt(0) ? "-" : paise > BigInt(0) ? "+" : "";
+  const abs = paise < BigInt(0) ? -paise : paise;
+  const rupees = abs / BigInt(100);
+  const rem = (abs % BigInt(100)).toString().padStart(2, "0");
+  return `${sign}${rupees.toString()}.${rem}`;
+}
 
 export default function HomePage() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [activeSection, setActiveSection] = useState<NavSection>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -110,6 +134,10 @@ export default function HomePage() {
       const derivedRows: DerivedFindingRow[] = [];
       let invoiceDiscrepancies = 0;
       let contractClausesFlagged = 0;
+      let invoicesToHold = 0;
+      let contractsToReview = 0;
+      let holdDiffPaise = BigInt(0);
+      let hasHoldDiff = false;
 
       const poDocs = docs.filter((d) => {
         const lower = d.original_filename.toLowerCase();
@@ -134,7 +162,21 @@ export default function HomePage() {
             invoice_document_id: invDoc.id,
             po_data: poData,
             invoice_data: invData,
+            log_event: false,
           });
+          const shouldHold = audit.findings.some(
+            (f) => f.severity === "critical" || f.severity === "high"
+          );
+          if (shouldHold) {
+            invoicesToHold += 1;
+            const parsedDiff = parseDecimalToPaise(
+              audit.comparison?.totals.grand_total_diff
+            );
+            if (parsedDiff !== null) {
+              holdDiffPaise += parsedDiff;
+              hasHoldDiff = true;
+            }
+          }
           for (const f of audit.findings) {
             if (f.severity !== "info") {
               invoiceDiscrepancies += 1;
@@ -161,7 +203,13 @@ export default function HomePage() {
       }
 
       for (const cDoc of contractDocs) {
-        const review = await reviewContractDocument(cDoc.id);
+        const review = await reviewContractDocument(cDoc.id, {
+          runAi: false,
+          logEvent: false,
+        });
+        if (review.findings.length > 0) {
+          contractsToReview += 1;
+        }
         contractClausesFlagged += review.findings.length;
         for (const f of review.findings) {
           derivedRows.push({
@@ -184,6 +232,11 @@ export default function HomePage() {
         openFindings: invoiceDiscrepancies + contractClausesFlagged,
         invoiceDiscrepancies,
         contractClausesFlagged,
+        invoicesToHold,
+        holdTotalDiff: hasHoldDiff
+          ? formatPaiseToSignedDecimal(holdDiffPaise)
+          : null,
+        contractsToReview,
       });
     } catch (err) {
       setStatsError(
@@ -315,7 +368,7 @@ export default function HomePage() {
     }
   };
 
-  const handleUploadFile = async (file: File) => {
+  const handleUploadFile = async (file: File): Promise<boolean> => {
     setUploadError(null);
     setUploadSuccess(null);
     setIsUploading(true);
@@ -328,10 +381,12 @@ export default function HomePage() {
         } from "${created.original_filename}".`
       );
       await refreshAll();
+      return true;
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : "Upload failed. Please try again."
       );
+      return false;
     } finally {
       setIsUploading(false);
     }
@@ -383,6 +438,8 @@ export default function HomePage() {
         openFindingsCount={stats.openFindings}
         apiHealthy={health ? true : healthError ? false : null}
         workspaceId={authUser.organization_name}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -393,9 +450,10 @@ export default function HomePage() {
           userRole={authUser.role}
           isDemo={authUser.is_demo}
           onLogout={() => void handleLogout()}
+          onOpenMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-4">
+        <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4">
           {healthError && (
             <div
               role="alert"
@@ -436,6 +494,13 @@ export default function HomePage() {
               />
             )}
 
+          {activeSection === "new-check" && (
+            <NewCheckView
+              documents={documents}
+              onDocumentsChanged={() => void refreshAll()}
+            />
+          )}
+
           {activeSection === "invoice-audit" && (
             <AuditPanel
               documents={documents}
@@ -470,6 +535,12 @@ export default function HomePage() {
                 setDeleteTarget(doc);
               }}
               onRetryLoad={() => void refreshAll()}
+            />
+          )}
+
+          {activeSection === "vendors" && (
+            <VendorsView
+              onOpenDocument={(id) => void handleOpenDocument(id)}
             />
           )}
 

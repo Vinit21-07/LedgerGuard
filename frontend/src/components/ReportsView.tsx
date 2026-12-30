@@ -124,8 +124,17 @@ export default function ReportsView({
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            Computing findings from database documents…
+          <div className="space-y-3 p-5" aria-label="Loading report findings">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3 last:border-0 last:pb-0"
+              >
+                <div className="h-4 w-20 animate-pulse rounded bg-slate-200" />
+                <div className="h-4 w-56 animate-pulse rounded bg-slate-200" />
+                <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+              </div>
+            ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-10 text-center">

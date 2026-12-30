@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AboutResultPanel from "@/components/AboutResultPanel";
+import LanguageToggle from "@/components/LanguageToggle";
+import ManualInvoiceEntry from "@/components/ManualInvoiceEntry";
+import { computeDocumentPreview } from "@/lib/decimalPreview";
+import { ExplanationLang, getInvoiceExplanation } from "@/lib/explanations";
+import { formatINR, formatINRDiff } from "@/lib/format";
 import {
   AuditRunResponse,
   createDemoPair,
@@ -34,146 +39,300 @@ function FieldEditor({
   title,
   badge,
   data,
+  printedData,
   onChange,
 }: {
   title: string;
   badge: string;
   data: ExtractedDocumentData;
+  printedData: ExtractedDocumentData;
   onChange: (next: ExtractedDocumentData) => void;
 }) {
-  const setField = (key: keyof ExtractedDocumentData, value: string) => {
-    onChange({ ...data, [key]: value === "" ? null : value });
+  const preview = computeDocumentPreview(data, printedData);
+
+  const setGstRate = (value: string) => {
+    onChange({ ...data, gst_rate: value === "" ? null : value });
   };
 
-  const setItemField = (idx: number, key: keyof LineItem, value: string) => {
+  const setItemField = (
+    idx: number,
+    key: "description" | "quantity" | "unit_price",
+    value: string
+  ) => {
     const nextItems = data.line_items.map((item, i) =>
       i === idx ? { ...item, [key]: value } : item
     );
     onChange({ ...data, line_items: nextItems });
   };
 
+  const addLineItem = () => {
+    onChange({
+      ...data,
+      line_items: [
+        ...data.line_items,
+        {
+          description: "",
+          quantity: "1",
+          unit_price: "0.00",
+          line_total: "0.00",
+        },
+      ],
+    });
+  };
+
+  const removeLineItem = (idx: number) => {
+    onChange({
+      ...data,
+      line_items: data.line_items.filter((_, i) => i !== idx),
+    });
+  };
+
+  const totalRows = preview.isIntraState
+    ? [
+        preview.totals.subtotal,
+        preview.totals.cgst,
+        preview.totals.sgst,
+        preview.totals.grandTotal,
+      ]
+    : [
+        preview.totals.subtotal,
+        preview.totals.igst,
+        preview.totals.grandTotal,
+      ];
+
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
         <span className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
           {badge}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {(
-          [
-            ["doc_number", "Document #"],
-            ["doc_date", "Date"],
-            ["supplier_name", "Supplier"],
-            ["supplier_gstin", "Supplier GSTIN"],
-            ["buyer_name", "Buyer"],
-            ["buyer_gstin", "Buyer GSTIN"],
-            ["place_of_supply", "Place of Supply"],
-            ["gst_rate", "GST Rate (%)"],
-          ] as [keyof ExtractedDocumentData, string][]
-        ).map(([key, label]) => {
-          const isUngrounded = (data.ungrounded_fields ?? []).includes(key);
-          return (
-            <label key={key} className="block text-xs">
-              <span className="flex items-center justify-between gap-1 font-medium text-slate-600">
-                <span>{label}</span>
-                {isUngrounded && (
-                  <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-amber-900">
-                    Not in page text
-                  </span>
-                )}
-              </span>
-              <input
-                type="text"
-                value={(data[key] as string | null) ?? ""}
-                onChange={(e) => setField(key, e.target.value)}
-                className={`mt-0.5 w-full rounded border px-2 py-1 text-xs text-slate-900 focus:border-blue-700 focus:outline-none ${
-                  isUngrounded
-                    ? "border-amber-500 bg-amber-50"
-                    : "border-slate-300 bg-white"
-                }`}
-              />
-            </label>
-          );
-        })}
+      {/* Read-only document metadata */}
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-[11px] sm:grid-cols-2">
+        <div>
+          <dt className="text-slate-500">Document #</dt>
+          <dd className="font-mono text-slate-900">{data.doc_number || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Date</dt>
+          <dd className="text-slate-900">{data.doc_date || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Supplier</dt>
+          <dd className="truncate font-medium text-slate-900">{data.supplier_name || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Supplier GSTIN</dt>
+          <dd className="font-mono text-slate-900">{data.supplier_gstin || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Buyer</dt>
+          <dd className="truncate text-slate-900">{data.buyer_name || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Place of Supply</dt>
+          <dd className="truncate text-slate-900">{data.place_of_supply || "—"}</dd>
+        </div>
+      </dl>
+
+      {/* Editable GST Rate */}
+      <div className="max-w-[200px]">
+        <label className="block text-xs">
+          <span className="font-medium text-slate-700">GST Rate (%) — editable</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={data.gst_rate ?? ""}
+            onChange={(e) => setGstRate(e.target.value)}
+            className={`mt-0.5 w-full rounded border px-2 py-1 text-xs font-mono text-slate-900 focus:outline-none ${
+              preview.gstRateError
+                ? "border-red-500 bg-red-50 focus:border-red-600"
+                : "border-slate-300 bg-white focus:border-indigo-600"
+            }`}
+          />
+          {preview.gstRateError && (
+            <span className="mt-0.5 block text-[11px] font-medium text-red-700">
+              {preview.gstRateError}
+            </span>
+          )}
+        </label>
       </div>
 
+      {/* Editable Line Items (description, quantity, unit price only) */}
       <div className="space-y-1.5">
-        <div className="text-xs font-medium text-slate-600">Line Items</div>
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-700">
+            Line Items (edit description, quantity &amp; unit price)
+          </span>
+          <button
+            type="button"
+            onClick={addLineItem}
+            className="rounded border border-indigo-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+          >
+            + Add item
+          </button>
+        </div>
         <div className="overflow-x-auto rounded border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100 text-slate-600">
+            <thead className="bg-slate-100 text-[11px] text-slate-600">
               <tr>
-                <th className="px-2 py-1">Description</th>
-                <th className="px-2 py-1 w-16">Qty</th>
-                <th className="px-2 py-1 w-24">Unit Price</th>
-                <th className="px-2 py-1 w-24">Line Total</th>
+                <th className="px-2 py-1.5 min-w-[140px]">Description</th>
+                <th className="px-2 py-1.5 w-20">Qty</th>
+                <th className="px-2 py-1.5 w-24">Unit Price</th>
+                <th className="px-2 py-1.5 text-right w-28">Calculated</th>
+                <th className="px-2 py-1.5 text-right w-28">Printed on document</th>
+                <th className="px-2 py-1.5 w-10" aria-label="Remove" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.line_items.map((item, idx) => (
-                <tr key={idx}>
-                  <td className="p-1">
-                    <input
-                      type="text"
-                      value={item.description}
-                      onChange={(e) => setItemField(idx, "description", e.target.value)}
-                      className="w-full rounded border border-slate-200 px-1.5 py-0.5 text-xs"
-                    />
-                  </td>
-                  <td className="p-1">
-                    <input
-                      type="text"
-                      value={String(item.quantity)}
-                      onChange={(e) => setItemField(idx, "quantity", e.target.value)}
-                      className="w-full rounded border border-slate-200 px-1.5 py-0.5 text-xs font-mono"
-                    />
-                  </td>
-                  <td className="p-1">
-                    <input
-                      type="text"
-                      value={String(item.unit_price)}
-                      onChange={(e) => setItemField(idx, "unit_price", e.target.value)}
-                      className="w-full rounded border border-slate-200 px-1.5 py-0.5 text-xs font-mono"
-                    />
-                  </td>
-                  <td className="p-1">
-                    <input
-                      type="text"
-                      value={String(item.line_total)}
-                      onChange={(e) => setItemField(idx, "line_total", e.target.value)}
-                      className="w-full rounded border border-slate-200 px-1.5 py-0.5 text-xs font-mono"
-                    />
+              {data.line_items.map((item, idx) => {
+                const linePrev = preview.lines[idx];
+                return (
+                  <tr
+                    key={idx}
+                    className={linePrev?.differs ? "bg-amber-50/70" : undefined}
+                  >
+                    <td className="p-1 align-top">
+                      <input
+                        type="text"
+                        value={item.description}
+                        onChange={(e) => setItemField(idx, "description", e.target.value)}
+                        className="w-full rounded border border-slate-200 px-1.5 py-1 text-xs"
+                      />
+                    </td>
+                    <td className="p-1 align-top">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={String(item.quantity)}
+                        onChange={(e) => setItemField(idx, "quantity", e.target.value)}
+                        className={`w-full rounded border px-1.5 py-1 text-xs font-mono ${
+                          linePrev?.qtyError
+                            ? "border-red-500 bg-red-50"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      />
+                      {linePrev?.qtyError && (
+                        <span className="mt-0.5 block text-[10px] text-red-700">
+                          {linePrev.qtyError}
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-1 align-top">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={String(item.unit_price)}
+                        onChange={(e) => setItemField(idx, "unit_price", e.target.value)}
+                        className={`w-full rounded border px-1.5 py-1 text-xs font-mono ${
+                          linePrev?.priceError
+                            ? "border-red-500 bg-red-50"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      />
+                      {linePrev?.priceError && (
+                        <span className="mt-0.5 block text-[10px] text-red-700">
+                          {linePrev.priceError}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className={`px-2 py-1.5 text-right align-top font-mono ${
+                        linePrev?.differs
+                          ? "font-semibold text-red-800"
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {linePrev?.calculatedLineTotal
+                        ? formatINR(linePrev.calculatedLineTotal)
+                        : "—"}
+                      {linePrev?.differs && linePrev.diff && (
+                        <span className="block text-[10px] font-semibold text-red-700">
+                          ({formatINRDiff(linePrev.diff)})
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right align-top font-mono text-slate-600">
+                      {formatINR(linePrev?.printedLineTotal)}
+                    </td>
+                    <td className="p-1 text-center align-top">
+                      <button
+                        type="button"
+                        onClick={() => removeLineItem(idx)}
+                        aria-label={`Remove ${item.description || `item ${idx + 1}`}`}
+                        className="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-400 hover:bg-red-50 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {data.line_items.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-3 text-center text-slate-500">
+                    No line items. Click &ldquo;+ Add item&rdquo; to add one.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {(
-          [
-            ["subtotal", "Subtotal"],
-            ["cgst", "CGST"],
-            ["sgst", "SGST"],
-            ["igst", "IGST"],
-            ["grand_total", "Grand Total"],
-          ] as [keyof ExtractedDocumentData, string][]
-        ).map(([key, label]) => (
-          <label key={key} className="block text-xs">
-            <span className="font-medium text-slate-600">{label}</span>
-            <input
-              type="text"
-              value={(data[key] as string | null) ?? ""}
-              onChange={(e) => setField(key, e.target.value)}
-              className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-slate-900 focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
-        ))}
+      {/* Calculated vs Printed on document totals (never overwrites printed values) */}
+      <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-100 text-[11px] text-slate-600">
+            <tr>
+              <th className="px-2.5 py-1.5">Amount</th>
+              <th className="px-2.5 py-1.5 text-right">Calculated</th>
+              <th className="px-2.5 py-1.5 text-right">Printed on document</th>
+              <th className="px-2.5 py-1.5 text-right">Difference</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {totalRows.map((row) => (
+              <tr
+                key={row.label}
+                className={
+                  row.differs
+                    ? "bg-red-50/70"
+                    : row.label === "Grand Total"
+                      ? "bg-slate-50 font-semibold"
+                      : undefined
+                }
+              >
+                <td className="px-2.5 py-1.5 font-medium text-slate-800">
+                  {row.label}
+                </td>
+                <td
+                  className={`px-2.5 py-1.5 text-right font-mono ${
+                    row.differs ? "font-semibold text-red-800" : "text-slate-900"
+                  }`}
+                >
+                  {formatINR(row.calculated)}
+                </td>
+                <td className="px-2.5 py-1.5 text-right font-mono text-slate-600">
+                  {formatINR(row.printed)}
+                </td>
+                <td
+                  className={`px-2.5 py-1.5 text-right font-mono font-semibold ${
+                    row.differs ? "text-red-700" : "text-emerald-700"
+                  }`}
+                >
+                  {row.printed === null
+                    ? "—"
+                    : row.differs
+                      ? formatINRDiff(row.diff)
+                      : "Match"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -187,6 +346,8 @@ export default function AuditPanel({
   const [invDocId, setInvDocId] = useState<string | null>(null);
   const [poData, setPoData] = useState<ExtractedDocumentData | null>(null);
   const [invData, setInvData] = useState<ExtractedDocumentData | null>(null);
+  const [printedPoData, setPrintedPoData] = useState<ExtractedDocumentData | null>(null);
+  const [printedInvData, setPrintedInvData] = useState<ExtractedDocumentData | null>(null);
   const [audit, setAudit] = useState<AuditRunResponse | null>(null);
   const [label, setLabel] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -198,6 +359,8 @@ export default function AuditPanel({
   const [isExporting, setIsExporting] = useState(false);
   const [fieldsConfirmed, setFieldsConfirmed] = useState(true);
   const [approvedMatches, setApprovedMatches] = useState<Record<string, string>>({});
+  const [explanationLang, setExplanationLang] = useState<ExplanationLang>("en");
+  const [showManualEntry, setShowManualEntry] = useState(false);
 
   const poDocs = documents.filter((d) => {
     const lower = d.original_filename.toLowerCase();
@@ -221,11 +384,14 @@ export default function AuditPanel({
         invoice_document_id: selectedInvId,
         po_data: poExtracted,
         invoice_data: invExtracted,
+        log_event: false,
       });
       setPoDocId(selectedPoId);
       setInvDocId(selectedInvId);
       setPoData(poExtracted);
       setInvData(invExtracted);
+      setPrintedPoData(poExtracted);
+      setPrintedInvData(invExtracted);
       setAudit(result);
       const needsConfirm = Boolean(
         poExtracted.requires_confirmation || invExtracted.requires_confirmation
@@ -257,6 +423,8 @@ export default function AuditPanel({
       setInvDocId(res.invoice_document_id);
       setPoData(res.po_data);
       setInvData(res.invoice_data);
+      setPrintedPoData(res.po_data);
+      setPrintedInvData(res.invoice_data);
       setAudit(res.audit);
       onDocumentsChanged?.();
     } catch (err) {
@@ -266,8 +434,13 @@ export default function AuditPanel({
     }
   };
 
+  const hasInputErrors = Boolean(
+    (poData && computeDocumentPreview(poData, printedPoData).hasErrors) ||
+      (invData && computeDocumentPreview(invData, printedInvData).hasErrors)
+  );
+
   const handleRerun = async () => {
-    if (!poData || !invData) return;
+    if (!poData || !invData || hasInputErrors) return;
     setError(null);
     setIsLoading(true);
     try {
@@ -378,11 +551,19 @@ export default function AuditPanel({
             )}
           </div>
           <p className="text-xs text-slate-500">
-            Deterministic Decimal checks (no LLM math). Edit any extracted field and re-run checks.
+            Exact arithmetic checks on your invoice and PO. Edit any field below and re-run checks.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => setShowManualEntry((v) => !v)}
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {showManualEntry ? "Close manual entry" : "Enter invoice manually"}
+          </button>
           <button
             type="button"
             disabled={isLoading}
@@ -394,8 +575,14 @@ export default function AuditPanel({
           {poData && invData && (
               <button
                 type="button"
-                disabled={isLoading || !fieldsConfirmed}
-                title={!fieldsConfirmed ? "Confirm extracted fields first" : undefined}
+                disabled={isLoading || !fieldsConfirmed || hasInputErrors}
+                title={
+                  hasInputErrors
+                    ? "Fix negative or non-numeric inputs first"
+                    : !fieldsConfirmed
+                      ? "Confirm extracted fields first"
+                      : undefined
+                }
                 onClick={() => void handleRerun()}
                 className="rounded bg-blue-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50"
               >
@@ -424,6 +611,27 @@ export default function AuditPanel({
           )}
         </div>
       </div>
+
+      {showManualEntry && (
+        <ManualInvoiceEntry
+          poDocs={poDocs}
+          initialPoDocId={poDocId}
+          initialPoData={poData}
+          onCancel={() => setShowManualEntry(false)}
+          onCompleted={({ poDocId: nextPoId, poData: nextPo, invoiceData: nextInv, audit: nextAudit }) => {
+            setPoDocId(nextPoId);
+            setInvDocId(null);
+            setPoData(nextPo);
+            setInvData(nextInv);
+            setPrintedPoData(nextPo);
+            setPrintedInvData(nextInv);
+            setAudit(nextAudit);
+            setLabel("Manual entry");
+            setFieldsConfirmed(true);
+            setShowManualEntry(false);
+          }}
+        />
+      )}
 
       {poDocs.length > 0 && invoiceDocs.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
@@ -465,16 +673,9 @@ export default function AuditPanel({
       {poData && invData && (poData.requires_confirmation || invData.requires_confirmation) && (
         <div className="rounded border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 space-y-2">
           <div>
-            <strong>External provider &amp; confirmation notice: </strong>
-            {invData.external_llm_notice ||
-              poData.external_llm_notice ||
-              "Document text is sent to an external LLM provider when template parsing is incomplete. Highlighted fields were not found verbatim in the page text."}
+            <strong>Please review before running checks: </strong>
+            Some fields were read automatically or need verification. Highlighted fields could not be confirmed verbatim on the document page.
           </div>
-          {(invData.extraction_status || poData.extraction_status) && (
-            <div className="font-mono text-[11px] text-amber-900">
-              Status: {invData.extraction_status || poData.extraction_status}
-            </div>
-          )}
           <label className="flex items-center gap-2 font-medium">
             <input
               type="checkbox"
@@ -500,6 +701,67 @@ export default function AuditPanel({
 
       {poData && invData && (
         <>
+          {/* Total Difference Banner (computed in backend with Decimal) */}
+          {audit?.comparison && (() => {
+            const totals = audit.comparison.totals;
+            const dir = totals.difference_direction;
+            const bannerClass =
+              dir === "higher"
+                ? "border-red-300 bg-red-50 text-red-950"
+                : dir === "lower"
+                  ? "border-amber-300 bg-amber-50 text-amber-950"
+                  : dir === "equal"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                    : "border-slate-300 bg-slate-50 text-slate-800";
+            return (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-4 rounded-lg border px-4 py-3 ${bannerClass}`}
+              >
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                    Total Difference (Invoice vs PO)
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold">
+                      {dir === "missing"
+                        ? "Unavailable"
+                        : `${formatINRDiff(totals.grand_total_diff ?? "0.00")}${
+                            totals.grand_total_pct ? ` (${totals.grand_total_pct})` : ""
+                          }`}
+                    </span>
+                    <span className="text-xs font-medium">
+                      {dir === "higher"
+                        ? "Invoice grand total is higher than matched PO"
+                        : dir === "lower"
+                          ? "Invoice grand total is lower than matched PO"
+                          : dir === "equal"
+                            ? "Invoice grand total matches PO exactly"
+                            : "Grand total missing on PO or invoice"}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide opacity-75">
+                      PO Grand Total
+                    </div>
+                    <div className="font-mono font-semibold">
+                      {formatINR(totals.po_grand_total)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide opacity-75">
+                      Invoice Grand Total
+                    </div>
+                    <div className="font-mono font-semibold">
+                      {formatINR(totals.inv_grand_total)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* PO vs Invoice Summary Side by Side */}
           <div className="grid gap-3 md:grid-cols-2">
             {[
@@ -543,14 +805,26 @@ export default function AuditPanel({
                   </div>
                   <div>
                     <dt className="text-slate-500">Subtotal</dt>
-                    <dd className="font-mono text-slate-900">
-                      {d.subtotal ?? "—"}
+                    <dd
+                      className={`font-mono ${
+                        audit?.comparison?.totals.subtotal_mismatch
+                          ? "font-semibold text-red-800"
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {formatINR(d.subtotal)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-slate-500">Grand Total</dt>
-                    <dd className="font-mono font-semibold text-slate-900">
-                      {d.grand_total ?? "—"}
+                    <dd
+                      className={`font-mono font-semibold ${
+                        audit?.comparison?.totals.grand_total_mismatch
+                          ? "text-red-800"
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {formatINR(d.grand_total)}
                     </dd>
                   </div>
                 </dl>
@@ -558,107 +832,217 @@ export default function AuditPanel({
             ))}
           </div>
 
-          {/* Line-Item Comparison Table (mismatches highlighted) */}
+          {/* Side-by-Side Line-Item & Totals Comparison Table (100% backend Decimal math) */}
           <div className="overflow-hidden rounded border border-slate-200 bg-white">
-            <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-700">
-              Line-Item Comparison (PO vs Invoice)
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                Side-by-Side Comparison (PO vs Invoice)
+              </span>
+              <span className="text-[11px] text-slate-500">
+                All amounts verified with exact calculations
+              </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50/60 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Description</th>
+                    <th className="px-3 py-2">Item</th>
                     <th className="px-3 py-2 text-right">PO Qty</th>
                     <th className="px-3 py-2 text-right">Inv Qty</th>
-                    <th className="px-3 py-2 text-right">PO Rate</th>
-                    <th className="px-3 py-2 text-right">Inv Rate</th>
+                    <th className="px-3 py-2 text-right">PO Price</th>
+                    <th className="px-3 py-2 text-right">Inv Price</th>
                     <th className="px-3 py-2 text-right">PO Total</th>
                     <th className="px-3 py-2 text-right">Inv Total</th>
                     <th className="px-3 py-2 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {invData.line_items.map((invItem, idx) => {
-                    const poItem = poData.line_items.find(
-                      (p) =>
-                        p.description.trim().toLowerCase() ===
-                        invItem.description.trim().toLowerCase()
-                    );
-                    const qtyMismatch =
-                      poItem && Number(poItem.quantity) !== Number(invItem.quantity);
-                    const rateMismatch =
-                      poItem && Number(poItem.unit_price) !== Number(invItem.unit_price);
-                    const totalMismatch =
-                      poItem && Number(poItem.line_total) !== Number(invItem.line_total);
-                    const hasIssue = !poItem || qtyMismatch || rateMismatch || totalMismatch;
-                    return (
-                      <tr
-                        key={`${invItem.description}-${idx}`}
-                        className={hasIssue ? "bg-red-50/60" : "hover:bg-slate-50"}
-                      >
-                        <td className="px-3 py-2 font-medium text-slate-900">
-                          {invItem.description}
+                  {(audit?.comparison?.rows ?? []).length > 0 ? (
+                    (audit?.comparison?.rows ?? []).map((row, idx) => {
+                      const hasIssue = row.status !== "match";
+                      const badgeLabel =
+                        row.status === "invoice_only"
+                          ? "Invoice only"
+                          : row.status === "po_only"
+                            ? "PO only"
+                            : row.status === "mismatch"
+                              ? "Mismatch"
+                              : "Match";
+                      return (
+                        <tr
+                          key={`${row.description}-${idx}`}
+                          className={hasIssue ? "bg-red-50/60" : "hover:bg-slate-50"}
+                        >
+                          <td className="px-3 py-2 font-medium text-slate-900">
+                            {row.description}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-slate-700">
+                            {row.po_quantity ?? "—"}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono ${
+                              row.qty_mismatch
+                                ? "bg-red-100/70 font-semibold text-red-900"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            <div>{row.inv_quantity ?? "—"}</div>
+                            {row.qty_mismatch && row.qty_diff && (
+                              <div className="text-[10px] font-semibold text-red-700">
+                                ({row.qty_diff})
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-slate-700">
+                            {formatINR(row.po_unit_price)}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono ${
+                              row.unit_price_mismatch
+                                ? "bg-red-100/70 font-semibold text-red-900"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            <div>{formatINR(row.inv_unit_price)}</div>
+                            {row.unit_price_mismatch && row.unit_price_diff && (
+                              <div className="text-[10px] font-semibold text-red-700">
+                                ({formatINRDiff(row.unit_price_diff)})
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-slate-700">
+                            {formatINR(row.po_line_total)}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono ${
+                              row.line_total_mismatch
+                                ? "bg-red-100/70 font-semibold text-red-900"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            <div>{formatINR(row.inv_line_total)}</div>
+                            {row.line_total_mismatch && row.line_total_diff && (
+                              <div className="text-[10px] font-semibold text-red-700">
+                                ({formatINRDiff(row.line_total_diff)})
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {hasIssue ? (
+                              <span className="inline-flex rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-800">
+                                {badgeLabel}
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-800">
+                                Match
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-4 text-center text-slate-500">
+                        Run audit checks to compute side-by-side comparison.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+                {audit?.comparison && (() => {
+                  const t = audit.comparison.totals;
+                  return (
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-xs">
+                      <tr className={t.subtotal_mismatch ? "bg-red-50/70" : ""}>
+                        <td colSpan={5} className="px-3 py-2 font-medium text-slate-700">
+                          Subtotal
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-slate-700">
-                          {poItem ? poItem.quantity : "—"}
+                        <td className="px-3 py-2 text-right font-mono text-slate-800">
+                          {formatINR(t.po_subtotal)}
                         </td>
                         <td
                           className={`px-3 py-2 text-right font-mono ${
-                            qtyMismatch ? "font-semibold text-red-800" : "text-slate-700"
+                            t.subtotal_mismatch
+                              ? "font-semibold text-red-800"
+                              : "text-slate-800"
                           }`}
                         >
-                          {invItem.quantity}
+                          {formatINR(t.inv_subtotal)}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-slate-700">
-                          {poItem ? poItem.unit_price : "—"}
-                        </td>
-                        <td
-                          className={`px-3 py-2 text-right font-mono ${
-                            rateMismatch ? "font-semibold text-red-800" : "text-slate-700"
-                          }`}
-                        >
-                          {invItem.unit_price}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono text-slate-700">
-                          {poItem ? poItem.line_total : "—"}
-                        </td>
-                        <td
-                          className={`px-3 py-2 text-right font-mono ${
-                            totalMismatch ? "font-semibold text-red-800" : "text-slate-700"
-                          }`}
-                        >
-                          {invItem.line_total}
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {hasIssue ? (
-                            <span className="inline-flex rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-800">
-                              {!poItem ? "Unmatched" : "Mismatch"}
-                            </span>
-                          ) : (
-                            <span className="inline-flex rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-800">
-                              Match
-                            </span>
-                          )}
+                        <td className="px-3 py-2 text-right font-mono text-[11px] font-semibold text-red-700">
+                          {t.subtotal_mismatch ? formatINRDiff(t.subtotal_diff) : "—"}
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
+                      <tr className={t.tax_total_mismatch ? "bg-red-50/70" : ""}>
+                        <td colSpan={5} className="px-3 py-2 font-medium text-slate-700">
+                          Tax Total (CGST + SGST + IGST)
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono text-slate-800">
+                          {formatINR(t.po_tax_total)}
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-mono ${
+                            t.tax_total_mismatch
+                              ? "font-semibold text-red-800"
+                              : "text-slate-800"
+                          }`}
+                        >
+                          {formatINR(t.inv_tax_total)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono text-[11px] font-semibold text-red-700">
+                          {t.tax_total_mismatch ? formatINRDiff(t.tax_total_diff) : "—"}
+                        </td>
+                      </tr>
+                      <tr className={t.grand_total_mismatch ? "bg-red-100/70" : "bg-emerald-50/60"}>
+                        <td colSpan={5} className="px-3 py-2 font-bold text-slate-900">
+                          Grand Total
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                          {formatINR(t.po_grand_total)}
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-mono font-bold ${
+                            t.grand_total_mismatch
+                              ? "text-red-900"
+                              : "text-emerald-900"
+                          }`}
+                        >
+                          {formatINR(t.inv_grand_total)}
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-mono text-[11px] font-bold ${
+                            t.grand_total_mismatch
+                              ? "text-red-800"
+                              : "text-emerald-800"
+                          }`}
+                        >
+                          {t.difference_direction === "missing"
+                            ? "—"
+                            : t.grand_total_mismatch
+                              ? `${formatINRDiff(t.grand_total_diff)}${t.grand_total_pct ? ` (${t.grand_total_pct})` : ""}`
+                              : "Match"}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  );
+                })()}
               </table>
             </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <FieldEditor
-              title="Purchase Order Fields (Editable)"
+              title="Purchase Order Fields"
               badge={label || "EXTRACTED"}
               data={poData}
+              printedData={printedPoData ?? poData}
               onChange={setPoData}
             />
             <FieldEditor
-              title="Invoice Fields (Editable)"
+              title="Invoice Fields"
               badge={label || "EXTRACTED"}
               data={invData}
+              printedData={printedInvData ?? invData}
               onChange={setInvData}
             />
           </div>
@@ -686,6 +1070,12 @@ export default function AuditPanel({
               <span className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-emerald-800">
                 Passed checks: {passedChecks.length}
               </span>
+              <span className="ml-auto">
+                <LanguageToggle
+                  value={explanationLang}
+                  onChange={setExplanationLang}
+                />
+              </span>
             </div>
 
             <div className="space-y-2">
@@ -704,7 +1094,7 @@ export default function AuditPanel({
                       <span className="font-semibold text-slate-900">{f.title}</span>
                     </div>
                     <span className="font-mono text-[11px] text-slate-400">
-                      {f.page ? `Page ${f.page}` : "Page —"} · {f.code}
+                      {f.page ? `Page ${f.page}` : "Page —"}
                     </span>
                   </div>
 
@@ -712,28 +1102,38 @@ export default function AuditPanel({
                     <div>
                       <span className="text-slate-500">Expected: </span>
                       <span className="font-mono font-medium text-slate-800">
-                        {f.expected_value ?? "—"}
+                        {formatINR(f.expected_value)}
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-500">Observed: </span>
                       <span className="font-mono font-medium text-slate-800">
-                        {f.observed_value ?? "—"}
+                        {formatINR(f.observed_value)}
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-500">Difference: </span>
                       <span className="font-mono font-semibold text-red-700">
-                        {f.difference ?? "—"}
+                        {formatINRDiff(f.difference)}
                       </span>
                     </div>
                   </div>
 
-                  {f.source_text && (
+                  {getInvoiceExplanation(f.code, explanationLang) && (
+                    <p className="text-[11px] text-slate-700">
+                      {getInvoiceExplanation(f.code, explanationLang)}
+                    </p>
+                  )}
+
+                  {label === "Manual entry" ? (
+                    <p className="rounded bg-slate-50 px-2 py-1 text-[11px] italic text-slate-600">
+                      Manual entry — no document evidence attached.
+                    </p>
+                  ) : f.source_text ? (
                     <p className="rounded bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-600">
                       Source: {f.source_text}
                     </p>
-                  )}
+                  ) : null}
 
                   {f.note && (
                     <p className="text-[11px] italic text-amber-800">{f.note}</p>

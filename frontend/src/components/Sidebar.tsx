@@ -3,19 +3,24 @@
 import Logo from "@/components/Logo";
 import {
   BarChart3,
+  Building2,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   History,
   LayoutDashboard,
   Settings,
+  X,
 } from "lucide-react";
 
 export type NavSection =
   | "overview"
+  | "new-check"
   | "invoice-audit"
   | "contract-review"
   | "documents"
+  | "vendors"
   | "reports"
   | "audit-log"
   | "settings";
@@ -27,6 +32,8 @@ interface SidebarProps {
   openFindingsCount: number;
   apiHealthy?: boolean | null;
   workspaceId?: string | null;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 const NAV_ITEMS: {
@@ -35,9 +42,11 @@ const NAV_ITEMS: {
   icon: typeof LayoutDashboard;
 }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "new-check", label: "New Check", icon: FileCheck2 },
   { id: "invoice-audit", label: "Invoice Audit", icon: FileSpreadsheet },
   { id: "contract-review", label: "Contract Review", icon: FileText },
   { id: "documents", label: "Documents", icon: FolderOpen },
+  { id: "vendors", label: "Vendors", icon: Building2 },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "audit-log", label: "Audit Log", icon: History },
   { id: "settings", label: "Settings", icon: Settings },
@@ -45,9 +54,11 @@ const NAV_ITEMS: {
 
 export const SECTION_LABELS: Record<NavSection, string> = {
   overview: "Overview",
+  "new-check": "New Check",
   "invoice-audit": "Invoice Audit",
   "contract-review": "Contract Review",
   documents: "Documents",
+  vendors: "Vendors",
   reports: "Reports",
   "audit-log": "Audit Log",
   settings: "Settings",
@@ -58,19 +69,33 @@ export default function Sidebar({
   onSelect,
   documentCount,
   openFindingsCount,
+  mobileOpen = false,
+  onCloseMobile,
 }: SidebarProps) {
-  return (
-    <aside className="flex w-56 shrink-0 flex-col bg-[#0B1026] text-slate-200 border-r border-white/10">
+  const handleSelect = (section: NavSection) => {
+    onSelect(section);
+    onCloseMobile?.();
+  };
+
+  const navContent = (showCloseButton: boolean) => (
+    <div className="flex h-full w-64 md:w-56 flex-col bg-[#0B1026] text-slate-200 border-r border-white/10">
       {/* Brand Logo */}
-      <div className="border-b border-white/10 px-4 py-4">
-        <Logo
-          variant="dark"
-          subtitle="Parakho, phir pay karo"
-        />
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+        <Logo variant="dark" subtitle="Parakho, phir pay karo" />
+        {showCloseButton && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+            className="rounded-md p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto space-y-1 p-3" aria-label="Main navigation">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = active === item.id;
@@ -85,7 +110,7 @@ export default function Sidebar({
             <button
               key={item.id}
               type="button"
-              onClick={() => onSelect(item.id)}
+              onClick={() => handleSelect(item.id)}
               style={
                 isActive
                   ? {
@@ -119,6 +144,32 @@ export default function Sidebar({
           );
         })}
       </nav>
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop persistent sidebar */}
+      <aside className="hidden md:flex shrink-0">{navContent(false)}</aside>
+
+      {/* Mobile slide-over menu drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full shrink-0 shadow-2xl">
+            {navContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

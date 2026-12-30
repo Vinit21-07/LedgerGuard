@@ -23,6 +23,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { DocumentSummary, formatBytes, getSampleDownloadUrl, Severity } from "@/lib/api";
+import { formatINRDiff } from "@/lib/format";
 import { NavSection } from "@/components/Sidebar";
 import SeverityBadge from "@/components/SeverityBadge";
 
@@ -43,6 +44,9 @@ export interface WorkspaceStats {
   openFindings: number;
   invoiceDiscrepancies: number;
   contractClausesFlagged: number;
+  invoicesToHold: number;
+  holdTotalDiff: string | null;
+  contractsToReview: number;
 }
 
 export function inferDocumentType(filename: string): string {
@@ -172,38 +176,49 @@ export default function OverviewView({
     .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
     .slice(0, 8);
 
-  const kpis = [
+  const kpis: {
+    label: string;
+    value: number;
+    displayOverride?: string;
+    sub: string;
+    target: NavSection;
+    icon: typeof FileCheck2;
+    iconBg: string;
+  }[] = [
+    {
+      label: "Invoices to Hold",
+      value: stats.invoicesToHold,
+      sub: "Invoices with high or critical findings",
+      target: "invoice-audit",
+      icon: AlertCircle,
+      iconBg: "#dc2626",
+    },
+    {
+      label: "Total Difference",
+      value: 0,
+      displayOverride: stats.holdTotalDiff
+        ? formatINRDiff(stats.holdTotalDiff)
+        : "₹0.00",
+      sub: "Across held invoices vs PO",
+      target: "invoice-audit",
+      icon: FileSpreadsheet,
+      iconBg: "#ea580c",
+    },
+    {
+      label: "Contracts to Review",
+      value: stats.contractsToReview,
+      sub: "Agreements with flagged clauses",
+      target: "contract-review",
+      icon: FileText,
+      iconBg: "#7C4DFF",
+    },
     {
       label: "Documents Processed",
       value: stats.documentsProcessed,
       sub: "Active workspace files",
-      target: "documents" as NavSection,
+      target: "documents",
       icon: FileCheck2,
       iconBg: "#2F6BFF",
-    },
-    {
-      label: "Open Findings",
-      value: stats.openFindings,
-      sub: "Excludes passed checks",
-      target: "reports" as NavSection,
-      icon: AlertCircle,
-      iconBg: "#EC4899",
-    },
-    {
-      label: "Invoice Discrepancies",
-      value: stats.invoiceDiscrepancies,
-      sub: "PO vs Invoice mismatches",
-      target: "invoice-audit" as NavSection,
-      icon: FileSpreadsheet,
-      iconBg: "#22D3EE",
-    },
-    {
-      label: "Contract Clauses Flagged",
-      value: stats.contractClausesFlagged,
-      sub: "Review required clauses",
-      target: "contract-review" as NavSection,
-      icon: FileText,
-      iconBg: "#7C4DFF",
     },
   ];
 
@@ -258,8 +273,8 @@ export default function OverviewView({
         </div>
       )}
 
-      {/* 4 Glass-style KPI Cards with coloured icons, subtle 3D hover tilt & count-up */}
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      {/* 4 Glass-style KPI Cards leading with hold verdict metrics */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -280,9 +295,16 @@ export default function OverviewView({
                   <Icon className="h-4 w-4" strokeWidth={2} />
                 </span>
               </div>
-              <div className="mt-1.5 text-3xl font-semibold tabular-nums text-[#0B1026]">
+              <div className="mt-1.5 text-2xl sm:text-3xl font-semibold tabular-nums text-[#0B1026]">
                 {isLoading || isLoadingStats ? (
-                  "—"
+                  <span
+                    aria-label="Loading metric"
+                    className="inline-block h-8 w-24 animate-pulse rounded bg-slate-200"
+                  />
+                ) : kpi.displayOverride ? (
+                  <span className="font-mono text-xl sm:text-2xl">
+                    {kpi.displayOverride}
+                  </span>
                 ) : (
                   <CountUpNumber target={kpi.value} />
                 )}
@@ -380,16 +402,53 @@ export default function OverviewView({
         </div>
       </div>
 
-      {/* Empty state if no documents */}
+      {/* Welcome screen for new users with 2 clear choices */}
       {!isLoading && documents.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <h2 className="text-sm font-semibold text-[#0B1026]">
-            No documents processed yet
-          </h2>
-          <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
-            Load the synthetic demo bundle (labelled Demo data) or upload PDFs on the Documents page to populate KPIs and charts.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="text-center max-w-lg mx-auto">
+            <h2 className="text-lg sm:text-xl font-bold text-[#0B1026]">
+              Welcome to PayParakh
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Choose what you want to do first. You can upload a PDF or photo, confirm the details, and get a clear recommendation.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-2xl mx-auto">
+            <button
+              type="button"
+              onClick={() => onNavigate("new-check")}
+              className="group flex flex-col items-start rounded-xl border-2 border-slate-200 bg-slate-50/70 p-5 text-left transition-all hover:border-indigo-500 hover:bg-indigo-50/60"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-700 text-white shadow-sm">
+                <FileSpreadsheet className="h-5 w-5" />
+              </span>
+              <span className="mt-3 text-base font-semibold text-[#0B1026]">
+                Check an invoice
+              </span>
+              <span className="mt-1 text-xs text-slate-600">
+                Upload a PO and invoice side by side, confirm the extracted totals, and see whether to hold or review.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate("contract-review")}
+              className="group flex flex-col items-start rounded-xl border-2 border-slate-200 bg-slate-50/70 p-5 text-left transition-all hover:border-violet-500 hover:bg-violet-50/60"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-700 text-white shadow-sm">
+                <FileText className="h-5 w-5" />
+              </span>
+              <span className="mt-3 text-base font-semibold text-[#0B1026]">
+                Review a contract
+              </span>
+              <span className="mt-1 text-xs text-slate-600">
+                Upload a vendor agreement to flag payment, renewal, termination, and liability clauses to discuss with a lawyer.
+              </span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
               type="button"
               onClick={onLoadDemoData}
@@ -399,7 +458,7 @@ export default function OverviewView({
               }}
               className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
             >
-              {isLoadingDemo ? "Loading…" : "Load demo data"}
+              {isLoadingDemo ? "Loading…" : "Try with demo data"}
             </button>
             <button
               type="button"

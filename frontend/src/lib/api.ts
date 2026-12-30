@@ -273,11 +273,53 @@ export interface AuditSummary {
   passed_count?: number;
 }
 
+export interface ComparisonLineRow {
+  description: string;
+  po_description: string | null;
+  inv_description: string | null;
+  po_quantity: string | null;
+  inv_quantity: string | null;
+  qty_diff: string | null;
+  qty_mismatch: boolean;
+  po_unit_price: string | null;
+  inv_unit_price: string | null;
+  unit_price_diff: string | null;
+  unit_price_mismatch: boolean;
+  po_line_total: string | null;
+  inv_line_total: string | null;
+  line_total_diff: string | null;
+  line_total_mismatch: boolean;
+  status: "match" | "mismatch" | "invoice_only" | "po_only";
+}
+
+export interface ComparisonTotals {
+  po_subtotal: string | null;
+  inv_subtotal: string | null;
+  subtotal_diff: string | null;
+  subtotal_mismatch: boolean;
+  po_tax_total: string | null;
+  inv_tax_total: string | null;
+  tax_total_diff: string | null;
+  tax_total_mismatch: boolean;
+  po_grand_total: string | null;
+  inv_grand_total: string | null;
+  grand_total_diff: string | null;
+  grand_total_pct: string | null;
+  grand_total_mismatch: boolean;
+  difference_direction: "higher" | "lower" | "equal" | "missing";
+}
+
+export interface AuditComparison {
+  rows: ComparisonLineRow[];
+  totals: ComparisonTotals;
+}
+
 export interface AuditRunResponse {
   summary: AuditSummary;
   findings: AuditFinding[];
   po_data: ExtractedDocumentData;
   invoice_data: ExtractedDocumentData;
+  comparison?: AuditComparison | null;
 }
 
 export interface DemoPairResponse {
@@ -318,6 +360,7 @@ export async function runAuditCheck(payload: {
   po_data: ExtractedDocumentData;
   invoice_data: ExtractedDocumentData;
   approved_fuzzy_matches?: Record<string, string>;
+  log_event?: boolean;
 }): Promise<AuditRunResponse> {
   const res = await apiFetch(`${API_BASE_URL}/api/audit/run`, {
     method: "POST",
@@ -397,10 +440,15 @@ export async function createAndReviewDemoContract(): Promise<ContractReviewRespo
 }
 
 export async function reviewContractDocument(
-  documentId: string
+  documentId: string,
+  options?: { runAi?: boolean; logEvent?: boolean }
 ): Promise<ContractReviewResponse> {
+  const params = new URLSearchParams();
+  if (options?.runAi === false) params.set("run_ai", "false");
+  if (options?.logEvent === false) params.set("log_event", "false");
+  const qs = params.toString();
   const res = await apiFetch(
-    `${API_BASE_URL}/api/contracts/${encodeURIComponent(documentId)}/review`,
+    `${API_BASE_URL}/api/contracts/${encodeURIComponent(documentId)}/review${qs ? `?${qs}` : ""}`,
     { method: "POST" }
   );
   if (!res.ok) {
@@ -607,4 +655,105 @@ export async function deleteAllOrgData(): Promise<{
     deleted_documents: number;
     organization_id: string;
   };
+}
+
+// --- AI Document Check (reading accuracy verification) ---
+
+export type AiCheckStatus = "matched" | "needs_review" | "not_found";
+
+export interface AiCheckField {
+  field: string;
+  label: string;
+  value: string | null;
+  source_text: string | null;
+  page: number | null;
+  status: AiCheckStatus;
+  reason: string | null;
+}
+
+export interface AiArithmeticSummary {
+  checked: boolean;
+  matches: boolean | null;
+  calculated_total: string | null;
+  printed_total: string | null;
+  difference: string | null;
+  note: string | null;
+}
+
+export interface AiDocCheckResponse {
+  document_id: string;
+  filename: string;
+  status: "completed" | "failed" | "unavailable";
+  error_message: string | null;
+  disclaimer: string;
+  fields: AiCheckField[];
+  arithmetic_check: AiArithmeticSummary;
+}
+
+export async function runAiDocumentCheck(
+  documentId: string
+): Promise<AiDocCheckResponse> {
+  const res = await apiFetch(
+    `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}/ai-check`,
+    { method: "POST" }
+  );
+  if (!res.ok) {
+    throw new Error(await parseError(res));
+  }
+  return (await res.json()) as AiDocCheckResponse;
+}
+
+// --- Vendors (grouped by supplier GSTIN, org-scoped) ---
+
+export interface VendorInvoiceRow {
+  document_id: string;
+  original_filename: string;
+  doc_number: string | null;
+  doc_date: string | null;
+  grand_total: string | null;
+  flagged_count: number;
+}
+
+export interface VendorPricePoint {
+  doc_number: string | null;
+  doc_date: string | null;
+  unit_price: string;
+}
+
+export interface VendorItemPriceHistory {
+  description: string;
+  points: VendorPricePoint[];
+}
+
+export interface VendorPriceAlert {
+  description: string;
+  previous_invoice_number: string | null;
+  previous_date: string | null;
+  previous_unit_price: string;
+  current_invoice_number: string | null;
+  current_date: string | null;
+  current_unit_price: string;
+  difference: string;
+  percent_change: string;
+}
+
+export interface VendorSummary {
+  supplier_gstin: string | null;
+  gstin_key: string;
+  supplier_name: string;
+  invoice_count: number;
+  total_billed: string;
+  flagged_count: number;
+  price_alert_count: number;
+  invoices: VendorInvoiceRow[];
+  price_alerts: VendorPriceAlert[];
+  price_history: VendorItemPriceHistory[];
+}
+
+export async function fetchVendors(): Promise<VendorSummary[]> {
+  const res = await apiFetch(`${API_BASE_URL}/api/vendors`, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(await parseError(res));
+  }
+  return (await res.json()) as VendorSummary[];
 }

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AboutResultPanel from "@/components/AboutResultPanel";
+import LanguageToggle from "@/components/LanguageToggle";
+import { ExplanationLang, getContractExplanation } from "@/lib/explanations";
 import {
   ContractFinding,
   ContractReviewResponse,
@@ -106,6 +108,7 @@ export default function ContractReviewPanel({
   const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
   const [isLoading, setIsLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [explanationLang, setExplanationLang] = useState<ExplanationLang>("en");
   const [error, setError] = useState<string | null>(null);
 
   const applyReview = useCallback((res: ContractReviewResponse) => {
@@ -341,9 +344,17 @@ export default function ContractReviewPanel({
                 </span>
               )}
             </div>
-            <span className="font-mono text-[11px] text-slate-500">
-              LLM: {review.llm_status}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <LanguageToggle
+                value={explanationLang}
+                onChange={setExplanationLang}
+              />
+              <span className="text-[11px] font-medium text-slate-500">
+                {review.used_llm
+                  ? "AI-assisted review included"
+                  : "Standard clause check"}
+              </span>
+            </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-12">
@@ -452,7 +463,13 @@ export default function ContractReviewPanel({
                         &ldquo;{f.exact_quote}&rdquo;
                       </blockquote>
 
-                      <p className="text-slate-700">{f.explanation}</p>
+                      <p className="text-slate-700">
+                        {getContractExplanation(
+                          f.clause_type,
+                          explanationLang,
+                          f.explanation
+                        )}
+                      </p>
 
                       <p className="rounded bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
                         <strong className="text-slate-800">

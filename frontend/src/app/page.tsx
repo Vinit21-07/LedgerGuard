@@ -358,7 +358,7 @@ export default function LandingPage() {
               {[
                 "GSTIN checks validate format and mod-36 checksum only — not government portal verification.",
                 "No ITC eligibility determinations and no legal or tax advice. Flags mean \"review required\".",
-                "Image and scanned PDF extraction require an optional LLM_API_KEY configured on the server.",
+                "Image and scanned PDF reading is available when optional smart reading is enabled.",
                 "Template parsing targets PayParakh's layout; other layouts fall back to LLM or manual editing.",
                 "Vendor email drafts are editable templates only — PayParakh never sends emails automatically.",
                 "Uses a single-process local database suitable for prototype and demo scale, not concurrent production traffic.",
