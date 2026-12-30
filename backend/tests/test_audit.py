@@ -13,6 +13,7 @@ from app.audit_checks import (
     check_gstins,
     check_line_totals,
     check_missing_fields,
+    check_po_grand_total,
     check_po_variance,
     check_subtotal,
     check_tax_amounts,
@@ -331,6 +332,57 @@ def test_check_po_variance_price_qty_and_unmatched():
     assert qty_f.expected_value == "10"
     assert qty_f.observed_value == "12"
     assert qty_f.difference == "+2 units"
+
+
+def test_check_po_grand_total_higher_lower_equal_missing():
+    po = _valid_po()  # grand_total = 34810.00
+    inv = _clean_invoice()  # grand_total = 34810.00
+
+    # Equal -> no finding
+    assert check_po_grand_total(po, inv) == []
+
+    # Higher -> high severity with PO total, invoice total, diff, %, and evidence
+    inv_higher = inv.model_copy(update={"grand_total": Decimal("36850.00")})
+    higher_findings = check_po_grand_total(po, inv_higher)
+    assert len(higher_findings) == 1
+    hf = higher_findings[0]
+    assert hf.code == "po_total_mismatch"
+    assert hf.title == "Invoice total differs from matched PO"
+    assert hf.severity == "high"
+    assert hf.expected_value == "34810.00"
+    assert hf.observed_value == "36850.00"
+    assert hf.difference == "+2040.00 (+5.86%)"
+    assert hf.page == 1
+    assert hf.source_text == "Grand Total: 34810.00"
+
+    # Lower -> medium severity with PO total, invoice total, diff, %, and evidence
+    inv_lower = inv.model_copy(update={"grand_total": Decimal("33810.00")})
+    lower_findings = check_po_grand_total(po, inv_lower)
+    assert len(lower_findings) == 1
+    lf = lower_findings[0]
+    assert lf.code == "po_total_mismatch"
+    assert lf.title == "Invoice total differs from matched PO"
+    assert lf.severity == "medium"
+    assert lf.expected_value == "34810.00"
+    assert lf.observed_value == "33810.00"
+    assert lf.difference == "-1000.00 (-2.87%)"
+    assert lf.page == 1
+    assert lf.source_text == "Grand Total: 34810.00"
+
+    # Missing PO total or invoice total -> skipped
+    assert check_po_grand_total(po.model_copy(update={"grand_total": None}), inv_higher) == []
+    assert check_po_grand_total(po, inv.model_copy(update={"grand_total": None})) == []
+    assert (
+        check_po_grand_total(
+            po.model_copy(update={"grand_total": None}),
+            inv.model_copy(update={"grand_total": None}),
+        )
+        == []
+    )
+
+    # Wired into run_invoice_po_audit
+    audit_res = run_invoice_po_audit(po, inv_higher)
+    assert any(f.code == "po_total_mismatch" for f in audit_res.findings)
 
 
 def test_synthetic_pdf_bytes_marked_synthetic():

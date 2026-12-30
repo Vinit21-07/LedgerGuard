@@ -441,6 +441,41 @@ def check_po_variance(
     return findings
 
 
+def check_po_grand_total(
+    po: ExtractedDocumentData,
+    invoice: ExtractedDocumentData,
+) -> list[AuditFinding]:
+    """Compare invoice grand total against the matched PO grand total."""
+    if po.grand_total is None or invoice.grand_total is None:
+        return []
+
+    po_total = _q(po.grand_total)
+    inv_total = _q(invoice.grand_total)
+    diff = inv_total - po_total
+    if diff == ZERO:
+        return []
+
+    if po_total != ZERO:
+        pct = _q((diff / po_total) * Decimal("100"))
+        difference = f"{diff:+.2f} ({pct:+.2f}%)"
+    else:
+        difference = f"{diff:+.2f} (N/A%)"
+
+    p = _prov(invoice, "grand_total")
+    return [
+        AuditFinding(
+            code="po_total_mismatch",
+            title="Invoice total differs from matched PO",
+            severity="high" if diff > ZERO else "medium",
+            expected_value=_fmt_money(po_total),
+            observed_value=_fmt_money(inv_total),
+            difference=difference,
+            page=p.page,
+            source_text=p.source_text,
+        )
+    ]
+
+
 def run_invoice_po_audit(
     po: ExtractedDocumentData,
     invoice: ExtractedDocumentData,
@@ -461,6 +496,7 @@ def run_invoice_po_audit(
     findings.extend(
         check_po_variance(po, invoice, approved_fuzzy_matches=approved_fuzzy_matches)
     )
+    findings.extend(check_po_grand_total(po, invoice))
 
     info_count = sum(1 for f in findings if f.severity == "info")
     summary = AuditSummary(
