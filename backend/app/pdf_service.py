@@ -1,11 +1,14 @@
 import hashlib
+import io
 import ntpath
 import posixpath
 import re
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
+from xml.etree import ElementTree as ET
 
 import pymupdf
 from fastapi import HTTPException, UploadFile, status
@@ -15,6 +18,10 @@ from app.storage_service import LocalStorageBackend, StorageBackend
 PDF_SIGNATURE = b"%PDF-"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JPEG_SIGNATURE = b"\xff\xd8\xff"
+OLE2_DOC_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+ZIP_SIGNATURES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 READ_CHUNK_SIZE = 64 * 1024  # 64 KB
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._\- ()]+")
@@ -40,6 +47,71 @@ class ProcessedPdf:
     status: str = "extracted"
 
 
+def _is_valid_docx_archive(raw_bytes: bytes) -> bool:
+    """Return True if raw_bytes is a valid ZIP archive containing DOCX markers."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            names = set(zf.namelist())
+            return "[Content_Types].xml" in names and "word/document.xml" in names
+    except Exception:
+        return False
+
+
+def _extract_docx_text_and_tables(raw_bytes: bytes) -> str:
+    """Extract paragraph text and table rows from a DOCX file using stdlib XML parsing."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            xml_bytes = zf.read("word/document.xml")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or corrupted DOCX file. Could not read document content.",
+        ) from exc
+
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or corrupted DOCX XML structure.",
+        ) from exc
+
+    body = root.find(f"{WORD_NS}body")
+    if body is None:
+        return ""
+
+    blocks: list[str] = []
+
+    def _paragraph_text(p_elem: ET.Element) -> str:
+        parts: list[str] = []
+        for elem in p_elem.iter():
+            if elem.tag == f"{WORD_NS}t" and elem.text:
+                parts.append(elem.text)
+            elif elem.tag == f"{WORD_NS}tab":
+                parts.append("\t")
+            elif elem.tag == f"{WORD_NS}br":
+                parts.append("\n")
+        return "".join(parts).strip()
+
+    for child in body:
+        if child.tag == f"{WORD_NS}p":
+            txt = _paragraph_text(child)
+            if txt:
+                blocks.append(txt)
+        elif child.tag == f"{WORD_NS}tbl":
+            for row in child.findall(f"{WORD_NS}tr"):
+                cells: list[str] = []
+                for cell in row.findall(f"{WORD_NS}tc"):
+                    cell_parts = [
+                        _paragraph_text(p) for p in cell.findall(f"{WORD_NS}p")
+                    ]
+                    cells.append(" ".join(part for part in cell_parts if part).strip())
+                if any(cells):
+                    blocks.append(" | ".join(cells))
+
+    return "\n".join(blocks).strip()
+
+
 def detect_file_type(raw_bytes: bytes) -> tuple[str, str] | None:
     """Return (extension, mime_type) based on magic file signature, or None if unsupported."""
     if raw_bytes.startswith(PDF_SIGNATURE):
@@ -48,6 +120,10 @@ def detect_file_type(raw_bytes: bytes) -> tuple[str, str] | None:
         return ".png", "image/png"
     if raw_bytes.startswith(JPEG_SIGNATURE):
         return ".jpg", "image/jpeg"
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    if raw_bytes.startswith(ZIP_SIGNATURES) and _is_valid_docx_archive(raw_bytes):
+        return ".docx", DOCX_MIME_TYPE
     return None
 
 
@@ -141,11 +217,19 @@ def validate_and_extract_pdf(
             detail=f"File exceeds the maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
         )
 
+    # Explicitly reject old binary .doc files (OLE2 compound format) with a clear message
+    raw_ext = Path(original_filename).suffix.lower() if original_filename else ""
+    if raw_bytes.startswith(OLE2_DOC_SIGNATURE) or raw_ext == ".doc":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Old .doc files are not supported. Please save the file as .docx or PDF and upload again.",
+        )
+
     detected = detect_file_type(raw_bytes)
     if detected is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file type. Only valid PDF (%PDF- signature), PNG, or JPG/JPEG files are accepted.",
+            detail="Invalid file type. Only valid PDF, JPG, PNG, WEBP, or DOCX files are accepted.",
         )
 
     ext, mime_type = detected
@@ -153,9 +237,8 @@ def validate_and_extract_pdf(
     # Reject files whose declared extension contradicts their magic signature
     # (e.g. a PNG file renamed to invoice.pdf).
     if original_filename:
-        raw_ext = Path(original_filename).suffix.lower()
         normalized_raw_ext = ".jpg" if raw_ext == ".jpeg" else raw_ext
-        if normalized_raw_ext in {".pdf", ".png", ".jpg"} and normalized_raw_ext != ext:
+        if normalized_raw_ext in {".pdf", ".png", ".jpg", ".webp", ".docx"} and normalized_raw_ext != ext:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
@@ -164,8 +247,30 @@ def validate_and_extract_pdf(
                 ),
             )
 
-    # Direct image upload (PNG / JPG) -> requires vision LLM extraction
-    if ext in {".png", ".jpg"}:
+    # DOCX upload -> extract paragraphs and tables directly on the server
+    if ext == ".docx":
+        text = _extract_docx_text_and_tables(raw_bytes)
+        if not text:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="This DOCX file contains no readable text or tables.",
+            )
+        return _persist_file(
+            raw_bytes=raw_bytes,
+            ext=ext,
+            mime_type=mime_type,
+            original_filename=original_filename,
+            upload_dir=upload_dir,
+            page_count=1,
+            extracted_pages=[
+                ExtractedPage(page_number=1, text_content=text, char_count=len(text))
+            ],
+            doc_status="extracted",
+            storage=storage,
+        )
+
+    # Direct image upload (PNG / JPG / WEBP) -> requires vision LLM extraction
+    if ext in {".png", ".jpg", ".webp"}:
         if vision_caller is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

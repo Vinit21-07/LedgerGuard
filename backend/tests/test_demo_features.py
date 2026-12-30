@@ -185,17 +185,27 @@ def test_audit_log_records_all_event_types_and_never_logs_document_text(demo_cli
     assert up.status_code == 201
     doc_id = up.json()["id"]
 
-    # 2. Correction, accept, dismiss
-    for evt_type in ("correction", "accept", "dismiss"):
+    # 2. Correction via server-side audit run; accept & dismiss via decision endpoint
+    r_corr = demo_client.post(
+        "/api/audit/run",
+        json={
+            "po_data": {"doc_type": "po"},
+            "invoice_data": {"doc_type": "invoice", "doc_number": "INV-SEC"},
+            "is_correction": True,
+        },
+    )
+    assert r_corr.status_code == 200
+    for decision in ("accepted", "dismissed"):
         r = demo_client.post(
-            "/api/audit-log",
+            f"/api/contracts/{doc_id}/decision",
             json={
-                "event_type": evt_type,
-                "subject": "secret-doc.pdf",
-                "summary": f"Recorded {evt_type} action on metadata",
+                "decision": decision,
+                "clause_type": "payment",
+                "title": "Payment terms",
+                "page": 1,
             },
         )
-        assert r.status_code == 201
+        assert r.status_code == 200
 
     # 3. Export
     exp = demo_client.post(

@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
 DocType = Literal["po", "invoice"]
@@ -14,8 +14,23 @@ class LineItem(BaseModel):
     quantity: Decimal
     unit_price: Decimal
     line_total: Decimal
+    gst_rate: Decimal | None = None
     page: int | None = None
     source_text: str | None = None
+
+    @field_validator("quantity", "unit_price")
+    @classmethod
+    def reject_negative_inputs(cls, v: Decimal) -> Decimal:
+        if v < Decimal("0"):
+            raise ValueError("Value cannot be negative.")
+        return v
+
+    @field_validator("gst_rate")
+    @classmethod
+    def reject_negative_line_gst_rate(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and v < Decimal("0"):
+            raise ValueError("GST rate cannot be negative.")
+        return v
 
 
 class FieldProvenance(BaseModel):
@@ -50,6 +65,13 @@ class ExtractedDocumentData(BaseModel):
     external_llm_notice: str | None = None
     extraction_status: str | None = None
     ungrounded_fields: list[str] = Field(default_factory=list)
+
+    @field_validator("gst_rate")
+    @classmethod
+    def reject_negative_gst_rate(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and v < Decimal("0"):
+            raise ValueError("GST rate cannot be negative.")
+        return v
 
 
 class AuditFinding(BaseModel):
@@ -87,6 +109,57 @@ class AuditRunRequest(BaseModel):
     existing_invoices: list[dict[str, str]] | None = None
     # Optional user-approved fuzzy matches: normalized_invoice_desc -> normalized_po_desc
     approved_fuzzy_matches: dict[str, str] = Field(default_factory=dict)
+    # False for passive dashboard metric reads (Overview/Reports) so no audit event is logged.
+    log_event: bool = True
+    # True when re-running after manual field correction so server logs "correction".
+    is_correction: bool = False
+
+
+class ComparisonLineRow(BaseModel):
+    """Side-by-side PO vs Invoice line item row computed with Decimal."""
+
+    description: str
+    po_description: str | None = None
+    inv_description: str | None = None
+    po_quantity: str | None = None
+    inv_quantity: str | None = None
+    qty_diff: str | None = None
+    qty_mismatch: bool = False
+    po_unit_price: str | None = None
+    inv_unit_price: str | None = None
+    unit_price_diff: str | None = None
+    unit_price_mismatch: bool = False
+    po_line_total: str | None = None
+    inv_line_total: str | None = None
+    line_total_diff: str | None = None
+    line_total_mismatch: bool = False
+    status: Literal["match", "mismatch", "invoice_only", "po_only"]
+
+
+class ComparisonTotals(BaseModel):
+    """PO vs Invoice totals comparison computed with Decimal."""
+
+    po_subtotal: str | None = None
+    inv_subtotal: str | None = None
+    subtotal_diff: str | None = None
+    subtotal_mismatch: bool = False
+    po_tax_total: str | None = None
+    inv_tax_total: str | None = None
+    tax_total_diff: str | None = None
+    tax_total_mismatch: bool = False
+    po_grand_total: str | None = None
+    inv_grand_total: str | None = None
+    grand_total_diff: str | None = None
+    grand_total_pct: str | None = None
+    grand_total_mismatch: bool = False
+    difference_direction: Literal["higher", "lower", "equal", "missing"] = "missing"
+
+
+class AuditComparison(BaseModel):
+    """Full side-by-side comparison payload computed strictly in the backend."""
+
+    rows: list[ComparisonLineRow] = Field(default_factory=list)
+    totals: ComparisonTotals = Field(default_factory=ComparisonTotals)
 
 
 class AuditRunResponse(BaseModel):
@@ -94,6 +167,9 @@ class AuditRunResponse(BaseModel):
     findings: list[AuditFinding]
     po_data: ExtractedDocumentData
     invoice_data: ExtractedDocumentData
+    comparison: AuditComparison | None = None
+    paired_po_filename: str | None = None
+    paired_po_number: str | None = None
 
 
 class DemoPairResponse(BaseModel):

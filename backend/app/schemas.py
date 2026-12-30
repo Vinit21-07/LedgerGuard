@@ -45,6 +45,8 @@ class DocumentSummaryOut(BaseModel):
     page_count: int
     sha256_hash: str
     status: str
+    doc_type: str | None = None
+    paired_po_document_id: str | None = None
     created_at: datetime
 
     @field_serializer("created_at")

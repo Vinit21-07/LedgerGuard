@@ -94,7 +94,7 @@ def test_all_protected_apis_reject_signed_out_users(e2e_auth_env):
             ("/api/audit/draft-email", {"findings": []}),
             ("/api/contracts/demo", {}),
             (f"/api/contracts/{fake_id}/review", {}),
-            ("/api/audit-log", {"event_type": "correction", "subject": "x", "summary": "y"}),
+            (f"/api/contracts/{fake_id}/decision", {"decision": "accepted", "clause_type": "payment", "title": "x"}),
             ("/api/reports/export-pdf", {"report_title": "r", "document_names": [], "findings": []}),
             ("/api/demo/load", {}),
         ):
@@ -197,10 +197,13 @@ def test_full_auth_lifecycle_signup_login_logout_google_invite_roles_expired_ses
 def test_two_orgs_cannot_access_each_others_docs_findings_or_logs_and_demo_isolated(e2e_auth_env):
     app, SessionLocal, upload_dir = e2e_auth_env
 
-    # Load demo data inside demo-workspace ONLY
+    # Load demo data inside this demo session's isolated temporary org ONLY
     with TestClient(app) as demo_client:
         attach_csrf_header(demo_client)
-        assert demo_client.post("/api/auth/demo").status_code == 200
+        demo_login = demo_client.post("/api/auth/demo")
+        assert demo_login.status_code == 200
+        demo_org_id = demo_login.json()["organization_id"]
+        assert demo_org_id.startswith("demo-")
         demo_res = demo_client.post("/api/demo/load")
         assert demo_res.status_code == 201
         demo_doc_ids = {d["id"] for d in demo_client.get("/api/documents").json()}
@@ -297,7 +300,7 @@ def test_two_orgs_cannot_access_each_others_docs_findings_or_logs_and_demo_isola
         try:
             assert db.execute(select(Document).where(Document.id == doc_a_id)).scalar_one_or_none() is not None
             demo_docs_db = db.execute(
-                select(Document).where(Document.workspace_id == "demo-workspace")
+                select(Document).where(Document.workspace_id == demo_org_id)
             ).scalars().all()
             assert len(demo_docs_db) == 3
             a_logs_db = db.execute(

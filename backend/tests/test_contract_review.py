@@ -196,7 +196,7 @@ def test_sanitize_legal_language():
     sanitized = sanitize_legal_language(raw)
     assert "illegal" not in sanitized.lower()
     assert "unenforceable" not in sanitized.lower()
-    assert sanitized.count("review required") == 2
+    assert sanitized.lower().count("review required") == 1
 
 
 @pytest.fixture()

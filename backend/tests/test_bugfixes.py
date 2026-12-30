@@ -70,6 +70,7 @@ def test_audit_log_endpoint_exists_and_returns_200(fix_client):
     assert res.status_code == 200
     assert res.json() == []
 
+    # Public POST /api/audit-log is removed (405); events are logged server-side by actions
     post_res = client.post(
         "/api/audit-log",
         json={
@@ -78,7 +79,14 @@ def test_audit_log_endpoint_exists_and_returns_200(fix_client):
             "summary": "Manual correction test",
         },
     )
-    assert post_res.status_code == 201
+    assert post_res.status_code == 405
+
+    # Server-side action logs an event
+    up = client.post(
+        "/api/documents/upload",
+        files={"file": ("audit-check.pdf", _make_user_pdf("Hello"), "application/pdf")},
+    )
+    assert up.status_code == 201
     assert len(client.get("/api/audit-log").json()) == 1
 
 
@@ -105,7 +113,7 @@ def test_timestamps_are_timezone_aware_utc(fix_client):
     assert parsed_evt_dt.utcoffset().total_seconds() == 0
 
 
-def test_load_demo_data_replaces_only_demo_data_and_preserves_user_uploads(fix_client):
+def test_load_demo_data_reuses_existing_demo_docs_and_preserves_user_uploads(fix_client):
     client, upload_dir = fix_client
 
     # Upload a user file first
@@ -123,27 +131,45 @@ def test_load_demo_data_replaces_only_demo_data_and_preserves_user_uploads(fix_c
     assert d1.status_code == 201
     docs_after_first = client.get("/api/documents").json()
     assert len(docs_after_first) == 4
+    first_demo_ids = {
+        d["id"]
+        for d in docs_after_first
+        if d["id"] != user_doc_id
+    }
     first_demo_files = {
         d["stored_filename"]
         for d in docs_after_first
         if d["id"] != user_doc_id
     }
-    assert len(first_demo_files) == 3
+    assert len(first_demo_ids) == 3
 
-    # Load demo data second time -> STILL 1 user + 3 demo = 4 docs (no duplicates!)
+    # Load demo data second time -> STILL 1 user + 3 demo = 4 docs, REUSED (same IDs & files)
     d2 = client.post("/api/demo/load")
     assert d2.status_code == 201
     docs_after_second = client.get("/api/documents").json()
     assert len(docs_after_second) == 4
+    second_demo_ids = {
+        d["id"]
+        for d in docs_after_second
+        if d["id"] != user_doc_id
+    }
+    assert second_demo_ids == first_demo_ids
 
-    # User document untouched in DB and on disk
+    # User document and reused demo files untouched in DB and on disk
     remaining_ids = {d["id"] for d in docs_after_second}
     assert user_doc_id in remaining_ids
     assert user_stored.exists()
+    for stored_name in first_demo_files:
+        assert (upload_dir / stored_name).exists()
 
-    # Earlier demo files removed from disk
-    for old_name in first_demo_files:
-        assert not (upload_dir / old_name).exists()
+    # Loading demo pair again also reuses existing PO & Invoice documents (no duplicates)
+    pair1 = client.post("/api/audit/demo-pair")
+    assert pair1.status_code == 201
+    pair2 = client.post("/api/audit/demo-pair")
+    assert pair2.status_code == 201
+    assert pair1.json()["po_document_id"] == pair2.json()["po_document_id"]
+    assert pair1.json()["invoice_document_id"] == pair2.json()["invoice_document_id"]
+    assert len(client.get("/api/documents").json()) == 4
 
 
 def test_audit_summary_separates_issues_from_passed_checks(fix_client):

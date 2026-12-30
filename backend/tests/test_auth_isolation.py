@@ -192,7 +192,8 @@ def test_one_click_demo_account_login(auth_env):
         assert res.status_code == 200
         user = res.json()
         assert user["is_demo"] is True
-        assert user["organization_id"] == "demo-workspace"
+        assert user["organization_id"].startswith("demo-")
+        assert user["invite_code"] is None
 
         # Cookie allows accessing workspace routes
         assert client.get("/api/auth/me").status_code == 200

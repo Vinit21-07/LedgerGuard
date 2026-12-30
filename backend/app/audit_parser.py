@@ -32,7 +32,7 @@ _LABEL_PATTERNS: dict[str, re.Pattern[str]] = {
 # "Laptop stand | 10 | 1200.00 | 12000.00"
 # or "ITEM: Laptop stand | QTY: 10 | RATE: 1200.00 | TOTAL: 12000.00"
 _LINE_ITEM_PIPE_RE = re.compile(
-    r"^(?:ITEM\s*:\s*)?([^|]+?)\s*\|\s*(?:QTY\s*:\s*)?([0-9,]+(?:\.[0-9]+)?)\s*\|\s*(?:RATE\s*:\s*)?(?:INR|Rs\.?|₹)?\s*([0-9,]+(?:\.[0-9]+)?)\s*\|\s*(?:TOTAL\s*:\s*)?(?:INR|Rs\.?|₹)?\s*([0-9,]+(?:\.[0-9]+)?)\s*$",
+    r"^(?:ITEM\s*:\s*)?([^|]+?)\s*\|\s*(?:QTY\s*:\s*)?([0-9,]+(?:\.[0-9]+)?)\s*\|\s*(?:RATE\s*:\s*)?(?:INR|Rs\.?|₹)?\s*([0-9,]+(?:\.[0-9]+)?)\s*\|\s*(?:TOTAL\s*:\s*)?(?:INR|Rs\.?|₹)?\s*([0-9,]+(?:\.[0-9]+)?)(?:\s*\|\s*(?:GST\s*:?\s*)?([0-9]+(?:\.[0-9]+)?)\s*%?)?\s*$",
     re.IGNORECASE,
 )
 
@@ -81,10 +81,11 @@ def parse_document_pages(
             # Check pipe-delimited line item rows first
             item_match = _LINE_ITEM_PIPE_RE.match(line)
             if item_match:
-                desc, qty_s, rate_s, total_s = item_match.groups()
+                desc, qty_s, rate_s, total_s, line_gst_s = item_match.groups()
                 qty = _to_decimal(qty_s)
                 rate = _to_decimal(rate_s)
                 total = _to_decimal(total_s)
+                line_gst = _to_decimal(line_gst_s) if line_gst_s else None
                 if desc.strip().lower() not in {"description", "item"} and (
                     qty is not None and rate is not None and total is not None
                 ):
@@ -94,6 +95,7 @@ def parse_document_pages(
                             quantity=qty,
                             unit_price=rate,
                             line_total=total,
+                            gst_rate=line_gst,
                             page=page_num,
                             source_text=line,
                         )

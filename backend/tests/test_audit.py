@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.audit_checks import (
     GSTIN_CHECK_NOTE,
+    build_po_invoice_comparison,
     check_duplicate_invoice,
     check_grand_total,
     check_gstins,
@@ -383,6 +384,134 @@ def test_check_po_grand_total_higher_lower_equal_missing():
     # Wired into run_invoice_po_audit
     audit_res = run_invoice_po_audit(po, inv_higher)
     assert any(f.code == "po_total_mismatch" for f in audit_res.findings)
+    assert audit_res.comparison is not None
+    assert audit_res.comparison.totals.grand_total_diff == "+2040.00"
+    assert audit_res.comparison.totals.grand_total_pct == "+5.86%"
+    assert audit_res.comparison.totals.difference_direction == "higher"
+
+
+def test_build_po_invoice_comparison_rows_and_totals():
+    po = _valid_po()  # Laptop stand (10 x 1200 = 12000), USB-C dock (5 x 3500 = 17500), grand_total 34810.00
+    inv = _clean_invoice().model_copy(
+        update={
+            "line_items": [
+                LineItem(
+                    description="USB-C dock",
+                    quantity=Decimal("6"),
+                    unit_price=Decimal("3800.00"),
+                    line_total=Decimal("22800.00"),
+                    page=1,
+                ),
+                LineItem(
+                    description="Wireless mouse",
+                    quantity=Decimal("1"),
+                    unit_price=Decimal("500.00"),
+                    line_total=Decimal("500.00"),
+                    page=1,
+                ),
+            ],
+            "subtotal": Decimal("23300.00"),
+            "cgst": Decimal("2097.00"),
+            "sgst": Decimal("2097.00"),
+            "igst": Decimal("0.00"),
+            "grand_total": Decimal("27494.00"),
+        }
+    )
+
+    comp = build_po_invoice_comparison(po, inv)
+    by_desc = {r.description: r for r in comp.rows}
+
+    # Mismatched row
+    dock = by_desc["USB-C dock"]
+    assert dock.status == "mismatch"
+    assert dock.qty_mismatch is True and dock.qty_diff == "+1"
+    assert dock.unit_price_mismatch is True and dock.unit_price_diff == "+300.00"
+    assert dock.line_total_mismatch is True and dock.line_total_diff == "+5300.00"
+
+    # Invoice-only row
+    mouse = by_desc["Wireless mouse"]
+    assert mouse.status == "invoice_only"
+    assert mouse.po_quantity is None
+    assert mouse.inv_line_total == "500.00"
+
+    # PO-only row
+    stand = by_desc["Laptop stand"]
+    assert stand.status == "po_only"
+    assert stand.inv_quantity is None
+    assert stand.po_line_total == "12000.00"
+
+    # Totals comparison (Decimal)
+    t = comp.totals
+    assert t.po_subtotal == "29500.00"
+    assert t.inv_subtotal == "23300.00"
+    assert t.subtotal_diff == "-6200.00"
+    assert t.subtotal_mismatch is True
+    assert t.po_tax_total == "5310.00"
+    assert t.inv_tax_total == "4194.00"
+    assert t.tax_total_diff == "-1116.00"
+    assert t.tax_total_mismatch is True
+    assert t.po_grand_total == "34810.00"
+    assert t.inv_grand_total == "27494.00"
+    assert t.grand_total_diff == "-7316.00"
+    assert t.grand_total_pct == "-21.02%"
+    assert t.difference_direction == "lower"
+
+
+def test_reject_negative_and_non_numeric_line_item_and_gst_rate():
+    from pydantic import ValidationError
+
+    # Negative quantity
+    with pytest.raises(ValidationError):
+        LineItem(
+            description="Bad qty",
+            quantity=Decimal("-1"),
+            unit_price=Decimal("100.00"),
+            line_total=Decimal("100.00"),
+        )
+
+    # Negative unit price
+    with pytest.raises(ValidationError):
+        LineItem(
+            description="Bad price",
+            quantity=Decimal("1"),
+            unit_price=Decimal("-50.00"),
+            line_total=Decimal("50.00"),
+        )
+
+    # Non-numeric quantity
+    with pytest.raises(ValidationError):
+        LineItem(
+            description="Text qty",
+            quantity="abc",  # type: ignore[arg-type]
+            unit_price=Decimal("100.00"),
+            line_total=Decimal("100.00"),
+        )
+
+    # Negative GST rate
+    with pytest.raises(ValidationError):
+        ExtractedDocumentData(doc_type="invoice", gst_rate=Decimal("-18"))
+
+    # Non-numeric GST rate
+    with pytest.raises(ValidationError):
+        ExtractedDocumentData(doc_type="invoice", gst_rate="eighteen")  # type: ignore[arg-type]
+
+
+def test_round_half_up_tax_calculation_matches_preview():
+    # Subtotal = 100.05, GST rate = 5% -> 100.05 * 5 / 100 = 5.0025 -> 5.00
+    # Subtotal = 1.00, GST rate = 0.5% -> 0.005 -> ROUND_HALF_UP -> 0.01
+    inv = _clean_invoice().model_copy(
+        update={
+            "place_of_supply": "29 - Karnataka",  # inter-state (IGST only)
+            "subtotal": Decimal("1.00"),
+            "gst_rate": Decimal("0.5"),
+            "cgst": Decimal("0.00"),
+            "sgst": Decimal("0.00"),
+            "igst": Decimal("0.01"),
+            "grand_total": Decimal("1.01"),
+        }
+    )
+    assert check_tax_amounts(inv) == []
+    assert check_grand_total(inv) == []
 
 
 def test_synthetic_pdf_bytes_marked_synthetic():

@@ -6,18 +6,20 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.models import Organization, User, UserSession
+from app.models import AuditEvent, Document, InvoiceRecord, Organization, User, UserSession
+from app.storage_service import StorageBackend
 
 SESSION_COOKIE_NAME = "lg_session"
 CSRF_COOKIE_NAME = "lg_csrf"
 CSRF_HEADER_NAME = "X-CSRF-Token"
 SESSION_TTL_DAYS = 7
-DEMO_USER_EMAIL = "demo@ledgerguard.local"
+DEMO_ORG_TTL_HOURS = 24
+DEMO_USER_EMAIL = "demo@payparakh.local"
 DEMO_USER_NAME = "Demo Reviewer"
 DEMO_ORG_NAME = "Demo MSME Workspace"
 
@@ -63,7 +65,7 @@ def _as_utc(dt: datetime) -> datetime:
 
 
 def ensure_demo_account(db: Session, cfg: Settings) -> tuple[Organization, User]:
-    """Idempotently ensure the one-click demo organization and demo user exist."""
+    """Idempotently ensure the legacy demo organization exists with invite codes disabled."""
     org = db.execute(
         select(Organization).where(Organization.id == cfg.DEMO_WORKSPACE_ID)
     ).scalar_one_or_none()
@@ -71,14 +73,14 @@ def ensure_demo_account(db: Session, cfg: Settings) -> tuple[Organization, User]
         org = Organization(
             id=cfg.DEMO_WORKSPACE_ID,
             name=DEMO_ORG_NAME,
-            invite_code=generate_invite_code(),
+            invite_code=None,
             is_demo=True,
         )
         db.add(org)
         db.commit()
         db.refresh(org)
-    elif not org.invite_code:
-        org.invite_code = generate_invite_code()
+    elif org.invite_code is not None:
+        org.invite_code = None
         db.commit()
         db.refresh(org)
 
@@ -101,6 +103,81 @@ def ensure_demo_account(db: Session, cfg: Settings) -> tuple[Organization, User]
         db.refresh(user)
 
     return org, user
+
+
+def create_ephemeral_demo_account(db: Session) -> tuple[Organization, User]:
+    """Create an isolated temporary demo organisation and user for a single demo session.
+
+    Invite codes are strictly disabled (invite_code=None).
+    """
+    short_id = uuid4().hex
+    org = Organization(
+        id=f"demo-{short_id}",
+        name=DEMO_ORG_NAME,
+        invite_code=None,
+        is_demo=True,
+    )
+    db.add(org)
+    db.flush()
+
+    user = User(
+        id=str(uuid4()),
+        organization_id=org.id,
+        email=f"demo-{short_id[:16]}@demo.payparakh.local",
+        full_name=DEMO_USER_NAME,
+        password_hash=hash_password(secrets.token_urlsafe(32)),
+        role="admin",
+        is_demo=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(org)
+    db.refresh(user)
+    return org, user
+
+
+def cleanup_expired_demo_orgs(
+    db: Session,
+    storage: StorageBackend | None = None,
+    ttl_hours: int = DEMO_ORG_TTL_HOURS,
+) -> int:
+    """Expire and delete old demo organisations along with their users, sessions,
+    documents, audit logs, invoice records, and stored files.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ttl_hours)
+    demo_orgs = (
+        db.execute(select(Organization).where(Organization.is_demo.is_(True)))
+        .scalars()
+        .all()
+    )
+    expired = [org for org in demo_orgs if _as_utc(org.created_at) <= cutoff]
+    if not expired:
+        return 0
+
+    deleted_count = 0
+    for org in expired:
+        org_docs = (
+            db.execute(select(Document).where(Document.workspace_id == org.id))
+            .scalars()
+            .all()
+        )
+        for doc in org_docs:
+            if storage is not None:
+                try:
+                    storage.delete(doc.stored_filename)
+                except Exception:
+                    pass
+            db.delete(doc)
+
+        db.execute(delete(AuditEvent).where(AuditEvent.workspace_id == org.id))
+        db.execute(delete(InvoiceRecord).where(InvoiceRecord.organization_id == org.id))
+        db.execute(delete(UserSession).where(UserSession.organization_id == org.id))
+        db.execute(delete(User).where(User.organization_id == org.id))
+        db.delete(org)
+        deleted_count += 1
+
+    db.commit()
+    return deleted_count
 
 
 def create_session(db: Session, user: User) -> str:

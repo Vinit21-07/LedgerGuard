@@ -58,11 +58,17 @@ def test_tamper_evident_audit_log_detects_edits(tmp_path: Path):
         assert client.post("/api/auth/demo").status_code == 200
         for i in range(3):
             r = client.post(
-                "/api/audit-log",
-                json={"event_type": "correction", "subject": f"INV-{i}", "summary": f"Edit {i}"},
+                "/api/audit/run",
+                json={
+                    "po_data": {"doc_type": "po"},
+                    "invoice_data": {"doc_type": "invoice", "doc_number": f"INV-{i}"},
+                    "is_correction": True,
+                },
             )
-            assert r.status_code == 201
-            body = r.json()
+            assert r.status_code == 200
+        logged = client.get("/api/audit-log").json()
+        assert len(logged) == 3
+        for body in logged:
             assert len(body["entry_hash"]) == 64
             assert len(body["prev_hash"]) == 64
 

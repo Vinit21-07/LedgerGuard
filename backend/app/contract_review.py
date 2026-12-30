@@ -35,9 +35,54 @@ def normalize_whitespace(text: str) -> str:
     return _WHITESPACE_RE.sub(" ", text).strip()
 
 
+_SEVERITY_RANK: dict[str, int] = {
+    "critical": 0,
+    "high": 1,
+    "medium": 2,
+    "low": 3,
+    "info": 4,
+}
+
+
 def sanitize_legal_language(text: str) -> str:
-    """Ensure findings never state 'illegal' or 'unenforceable'; use 'review required'."""
-    return _FORBIDDEN_WORDS_RE.sub("review required", text)
+    """Ensure findings never state 'illegal' or 'unenforceable' and avoid broken phrasing.
+
+    Uses plain wording and keeps 'review required' at most once.
+    """
+    cleaned = _FORBIDDEN_WORDS_RE.sub("review required", text)
+    # Collapse repeated "review required and review required"
+    cleaned = re.sub(
+        r"\breview required\s+(?:and|or|,)\s+review required\b",
+        "review required",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Fix awkward templates like "requires review required" / "meaning review required"
+    cleaned = re.sub(
+        r"\brequires\s+review required\b",
+        "needs review",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r"\bmeaning\s+review required\b",
+        "which needs review",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Collapse adjacent duplicates
+    cleaned = re.sub(
+        r"(?:\breview required\b[\s,;—\-]*){2,}",
+        "review required ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Keep at most one occurrence of "review required" in a sentence
+    matches = list(re.finditer(r"\breview required\b", cleaned, flags=re.IGNORECASE))
+    if len(matches) > 1:
+        for m in reversed(matches[1:]):
+            cleaned = cleaned[: m.start()] + cleaned[m.end() :]
+    return _WHITESPACE_RE.sub(" ", cleaned).strip()
 
 
 def quote_exists_in_page(quote: str, page_text: str) -> bool:
@@ -309,6 +354,21 @@ def detect_clauses_by_rules(pages: list[tuple[int, str]]) -> list[ContractFindin
     return findings
 
 
+def _quotes_overlap(a: str, b: str) -> bool:
+    """Return True if two normalized quotes represent the same clause span."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    tokens_a = set(re.findall(r"[a-z0-9]+", a.lower()))
+    tokens_b = set(re.findall(r"[a-z0-9]+", b.lower()))
+    if not tokens_a or not tokens_b:
+        return False
+    inter = len(tokens_a & tokens_b)
+    union = len(tokens_a | tokens_b)
+    return (inter / union) >= 0.55
+
+
 def validate_and_merge_llm_findings(
     raw_llm_findings: list[dict[str, Any]],
     pages: list[tuple[int, str]],
@@ -318,12 +378,12 @@ def validate_and_merge_llm_findings(
 
     Any LLM finding whose exact_quote is NOT found verbatim (after whitespace
     normalization) in its cited page is DISCARDED.
+    Duplicate findings where AI and rules flag the same clause are removed.
     """
     page_map = {num: text for num, text in pages}
-    existing_quotes = {
-        (f.clause_type, f.page, normalize_whitespace(f.exact_quote))
-        for f in existing_findings
-    }
+    existing_by_clause_page: dict[tuple[str, int], list[ContractFinding]] = {}
+    for f in existing_findings:
+        existing_by_clause_page.setdefault((f.clause_type, f.page), []).append(f)
     accepted: list[ContractFinding] = []
     discarded_count = 0
 
@@ -352,46 +412,60 @@ def validate_and_merge_llm_findings(
             continue
 
         norm_quote = normalize_whitespace(exact_quote)
-        key = (clause_type, page_num, norm_quote)
-        if key in existing_quotes:
-            continue
-        existing_quotes.add(key)
-
         severity_raw = str(item.get("severity", "medium")).strip().lower()
         severity: Severity = severity_raw if severity_raw in _VALID_SEVERITIES else "medium"  # type: ignore[assignment]
 
+        bucket = existing_by_clause_page.setdefault((clause_type, page_num), [])
+        overlap_match = next(
+            (
+                prev
+                for prev in bucket
+                if _quotes_overlap(norm_quote, normalize_whitespace(prev.exact_quote))
+            ),
+            None,
+        )
+        if overlap_match is not None:
+            # Merge: keep verified quote, higher severity, and both sources.
+            if _SEVERITY_RANK[severity] < _SEVERITY_RANK[overlap_match.severity]:
+                overlap_match.severity = severity
+            if overlap_match.source != "llm" and overlap_match.source != "rule+llm":
+                overlap_match.source = "rule+llm"
+            if len(norm_quote) > len(normalize_whitespace(overlap_match.exact_quote)):
+                overlap_match.exact_quote = norm_quote
+            continue
+
         title = sanitize_legal_language(
-            str(item.get("title") or f"{clause_type.replace('_', ' ').title()} clause (review required)")
+            str(item.get("title") or f"{clause_type.replace('_', ' ').title()} clause")
         )
         explanation = sanitize_legal_language(
-            str(item.get("explanation") or "Flagged for legal review — review required.")
+            str(item.get("explanation") or "Flagged for legal review before signing.")
         )
         lawyer_question = sanitize_legal_language(
             str(item.get("lawyer_question") or "Should this clause be negotiated before signing?")
         )
 
         rag_ref = retrieve_checklist_reference(clause_type, norm_quote)
-        accepted.append(
-            ContractFinding(
-                id=str(uuid4()),
-                clause_type=clause_type,  # type: ignore[arg-type]
-                title=title,
-                exact_quote=norm_quote,
-                page=page_num,
-                severity=severity,
-                explanation=explanation,
-                lawyer_question=lawyer_question,
-                source="llm",
-                status="open",
-                checklist_ref_id=rag_ref["id"] if rag_ref else None,
-                checklist_ref_title=rag_ref["title"] if rag_ref else None,
-                checklist_ref_source=(
-                    f"Checklist {rag_ref['id']}: {rag_ref['guidance']}"
-                    if rag_ref
-                    else NO_REFERENCE_TEXT
-                ),
-            )
+        new_finding = ContractFinding(
+            id=str(uuid4()),
+            clause_type=clause_type,  # type: ignore[arg-type]
+            title=title,
+            exact_quote=norm_quote,
+            page=page_num,
+            severity=severity,
+            explanation=explanation,
+            lawyer_question=lawyer_question,
+            source="llm",
+            status="open",
+            checklist_ref_id=rag_ref["id"] if rag_ref else None,
+            checklist_ref_title=rag_ref["title"] if rag_ref else None,
+            checklist_ref_source=(
+                f"Checklist {rag_ref['id']}: {rag_ref['guidance']}"
+                if rag_ref
+                else NO_REFERENCE_TEXT
+            ),
         )
+        bucket.append(new_finding)
+        accepted.append(new_finding)
 
     return accepted, discarded_count
 

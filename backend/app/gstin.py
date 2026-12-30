@@ -55,13 +55,83 @@ def validate_gstin(gstin: str | None) -> tuple[bool, str | None]:
     return True, None
 
 
+GST_STATE_CODES: dict[str, str] = {
+    "jammu and kashmir": "01",
+    "jammu & kashmir": "01",
+    "j&k": "01",
+    "himachal pradesh": "02",
+    "punjab": "03",
+    "chandigarh": "04",
+    "uttarakhand": "05",
+    "uttaranchal": "05",
+    "haryana": "06",
+    "delhi": "07",
+    "nct of delhi": "07",
+    "new delhi": "07",
+    "rajasthan": "08",
+    "uttar pradesh": "09",
+    "bihar": "10",
+    "sikkim": "11",
+    "arunachal pradesh": "12",
+    "nagaland": "13",
+    "manipur": "14",
+    "mizoram": "15",
+    "tripura": "16",
+    "meghalaya": "17",
+    "assam": "18",
+    "west bengal": "19",
+    "jharkhand": "20",
+    "odisha": "21",
+    "orissa": "21",
+    "chhattisgarh": "22",
+    "chattisgarh": "22",
+    "madhya pradesh": "23",
+    "gujarat": "24",
+    "daman and diu": "25",
+    "dadra and nagar haveli": "26",
+    "dadra and nagar haveli and daman and diu": "26",
+    "dadra & nagar haveli and daman & diu": "26",
+    "maharashtra": "27",
+    "andhra pradesh": "37",
+    "karnataka": "29",
+    "goa": "30",
+    "lakshadweep": "31",
+    "kerala": "32",
+    "tamil nadu": "33",
+    "tamilnadu": "33",
+    "puducherry": "34",
+    "pondicherry": "34",
+    "andaman and nicobar islands": "35",
+    "andaman and nicobar": "35",
+    "andaman & nicobar islands": "35",
+    "telangana": "36",
+    "ladakh": "38",
+    "other territory": "97",
+    "centre jurisdiction": "99",
+}
+
+
 def extract_state_code(value: str | None) -> str | None:
-    """Extract leading 2-digit Indian GST state code from a GSTIN or place of supply string."""
+    """Extract 2-digit Indian GST state code from a GSTIN, code, or state name."""
     if not value:
         return None
-    match = re.search(r"\b([0-9]{2})\b", value.strip())
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    match = re.search(r"\b([0-9]{2})\b", cleaned)
     if match:
         return match.group(1)
     # Handle GSTIN where digits are attached to letters (e.g. '27ABCDE...')
-    gstin_match = re.match(r"^([0-9]{2})", value.strip())
-    return gstin_match.group(1) if gstin_match else None
+    gstin_match = re.match(r"^([0-9]{2})", cleaned)
+    if gstin_match:
+        return gstin_match.group(1)
+    # Fall back to matching Indian state / UT names (case-insensitive)
+    norm = re.sub(r"[^a-z& ]+", " ", cleaned.lower())
+    norm = " ".join(norm.split())
+    if norm in GST_STATE_CODES:
+        return GST_STATE_CODES[norm]
+    # Check if a known state name appears as a whole phrase (longest first)
+    for state_name in sorted(GST_STATE_CODES, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(state_name)}\b", norm):
+            return GST_STATE_CODES[state_name]
+    return None

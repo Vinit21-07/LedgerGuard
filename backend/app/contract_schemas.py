@@ -15,7 +15,7 @@ ClauseType = Literal[
 ]
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
-FindingSource = Literal["rule", "llm"]
+FindingSource = Literal["rule", "llm", "rule+llm"]
 FindingStatus = Literal["open", "accepted", "dismissed"]
 
 

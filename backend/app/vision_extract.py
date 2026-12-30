@@ -56,11 +56,17 @@ def extract_text_from_image_vision(
     try:
         with httpx.Client(timeout=30.0) as client:
             res = client.post(endpoint, headers=headers, json=payload)
+            if res.status_code == 429:
+                return None, "AI reading service is busy right now (rate limit 429). Please retry in a moment."
+            if res.status_code in {502, 503, 504}:
+                return None, f"AI reading service is temporarily unavailable (HTTP {res.status_code}). Please retry."
             res.raise_for_status()
             body = res.json()
             text = body["choices"][0]["message"]["content"]
             if not isinstance(text, str) or not text.strip():
                 return None, "vision returned empty text"
             return text.strip(), f"vision active ({cfg.LLM_MODEL})"
+    except httpx.TimeoutException:
+        return None, "AI reading timed out. Please retry."
     except Exception as exc:
         return None, f"vision failed ({type(exc).__name__})"

@@ -35,6 +35,13 @@ class Document(Base):
     page_count: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="extracted", nullable=False)
+    doc_type: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
+    paired_po_document_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
@@ -92,6 +99,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    google_sub: Mapped[str | None] = mapped_column(
+        String(128), unique=True, index=True, nullable=True
+    )
     role: Mapped[str] = mapped_column(String(16), default="member", nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -161,6 +171,37 @@ class AuthRateLimit(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     bucket_key: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class ContractFindingDecision(Base):
+    """Persisted user accept/dismiss decision for a contract review finding."""
+
+    __tablename__ = "contract_finding_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id",
+            "clause_type",
+            "finding_title",
+            "page",
+            name="uq_contract_decision_key",
+        ),
+        Index("ix_contract_decisions_org_doc", "organization_id", "document_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    clause_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    finding_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
 

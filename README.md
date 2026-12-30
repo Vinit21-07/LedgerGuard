@@ -91,7 +91,7 @@ Indian MSMEs frequently process vendor invoices and service contracts with lean 
 | PDF & Rendering | **PyMuPDF (`pymupdf`)** | Page-by-page text extraction, 150 DPI rasterization for scanned PDFs, PDF report generation |
 | HTTP Client | **HTTPX** | Optional OpenAI-compatible LLM/vision API calls and Google token verification |
 | Auth & Crypto | **Python stdlib (`hashlib`, `hmac`, `secrets`)** | `scrypt` password hashing, constant-time comparisons, SHA-256 audit hash chain |
-| Testing | **Pytest + FastAPI TestClient** | 68 automated unit, security, isolation, and end-to-end tests |
+| Testing | **Pytest + FastAPI TestClient** | 127 automated unit, security, isolation, and end-to-end tests |
 
 ---
 
@@ -346,30 +346,34 @@ npm run dev
 | `POST` | `/api/auth/logout` | Session + CSRF | Deletes server session & clears cookies |
 | `GET` | `/api/auth/me` | Session | Returns current user, role, and organisation |
 | `POST` | `/api/auth/invite/rotate` | Admin + CSRF | Rotates organisation invite code |
-| `POST` | `/api/documents/upload` | Session + CSRF | Upload PDF, PNG, or JPG with validation & extraction |
+| `POST` | `/api/documents/upload` | Session + CSRF | Upload PDF, PNG, JPG, WEBP, or DOCX with validation & extraction |
 | `GET` | `/api/documents` | Session | List organisation documents |
 | `GET` | `/api/documents/{id}` | Session | Fetch document metadata and extracted pages |
+| `PATCH` | `/api/documents/{id}` | Session + CSRF | Update document type (`po`/`invoice`/`contract`/`unknown`) or paired PO |
 | `DELETE` | `/api/documents/{id}` | Session + CSRF | Delete document, stored file, and pages |
 | `GET` | `/api/documents/{id}/extract` | Session | Template-first field extraction (+ optional LLM fallback) |
+| `POST` | `/api/documents/{id}/ai-check` | Session + CSRF | AI reading-accuracy check against document text |
+| `GET` | `/api/vendors` | Session | Vendor summaries grouped by supplier GSTIN with price-increase alerts |
+| `GET` | `/api/audit/matches` | Session | Invoice-to-PO pairing candidates scoped to the organisation |
 | `POST` | `/api/audit/demo-pair` | Session + CSRF | Generate & audit synthetic PO + Invoice pair |
-| `POST` | `/api/audit/run` | Session + CSRF | Run deterministic PO vs Invoice audit (with user edits & fuzzy approvals) |
+| `POST` | `/api/audit/run` | Session + CSRF | Run deterministic PO vs Invoice audit (ignores client `existing_invoices`) |
 | `POST` | `/api/audit/draft-email` | Session + CSRF | Generate editable template vendor discrepancy email |
 | `POST` | `/api/contracts/demo` | Session + CSRF | Generate & review synthetic vendor agreement |
 | `POST` | `/api/contracts/{id}/review` | Session + CSRF | Run contract clause review + BM25 checklist RAG |
-| `POST` | `/api/reports/export-pdf` | Session + CSRF | Export downloadable PDF review report with disclaimer |
-| `GET` | `/api/audit-log` | Session | List metadata-only audit log entries |
-| `POST` | `/api/audit-log` | Session + CSRF | Record metadata event (`correction`, `accept`, `dismiss`, etc.) |
+| `POST` | `/api/contracts/{id}/decision` | Session + CSRF | Persist contract finding accept/dismiss decision |
+| `POST` | `/api/reports/export-pdf` | Session + CSRF | Export downloadable PDF review report built on the server |
+| `GET` | `/api/audit-log` | Session | List metadata-only audit log entries (writes are server-side only) |
 | `GET` | `/api/audit-log/verify` | Session | Verify SHA-256 hash chain integrity |
-| `POST` | `/api/demo/load` | Session + CSRF | Replace earlier demo files only & run real pipeline |
+| `POST` | `/api/demo/load` | Session + CSRF | Seed synthetic demo files (reuses existing) & run real pipeline |
 | `GET` | `/api/settings/org` | Session | Organisation profile, members, and (admin-only) invite code |
-| `DELETE` | `/api/settings/org/data` | Admin + CSRF | Permanently delete all organisation documents & logs |
+| `DELETE` | `/api/settings/org/data` | Admin + CSRF | Permanently delete org documents (disabled in demo mode; keeps audit log) |
 
 ---
 
 ## Testing & Build Verification
 
 ```powershell
-# Run all 68 backend tests
+# Run all 127 backend tests
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
