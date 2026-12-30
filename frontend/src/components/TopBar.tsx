@@ -56,10 +56,24 @@ export default function TopBar({
             <span className="hidden sm:inline">Server unreachable</span>
           </span>
         )}
-        <span className="hidden sm:inline-flex max-w-[180px] truncate rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-          {isDemo ? "Demo workspace" : orgName || "Workspace"}
-          {userRole ? ` · ${userRole}` : ""}
-        </span>
+        <div className="hidden sm:flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0B1026] text-[10px] font-bold uppercase text-white"
+          >
+            {(isDemo ? "D" : orgName || "W").trim().charAt(0)}
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="max-w-[160px] lg:max-w-[220px] truncate text-[11px] font-semibold text-slate-900">
+              {isDemo ? "Demo workspace" : orgName || "Workspace"}
+            </div>
+            {userRole && (
+              <div className="text-[10px] capitalize text-slate-500">
+                {userRole}
+              </div>
+            )}
+          </div>
+        </div>
         {onLogout && (
           <button
             type="button"

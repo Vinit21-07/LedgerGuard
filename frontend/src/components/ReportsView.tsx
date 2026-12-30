@@ -136,6 +136,10 @@ export default function ReportsView({
               </div>
             ))}
           </div>
+        ) : error && filtered.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500">
+            Could not display report findings right now. Use Refresh above to try again.
+          </div>
         ) : filtered.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-slate-800">

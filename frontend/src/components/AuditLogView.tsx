@@ -136,6 +136,10 @@ export default function AuditLogView({
               </div>
             ))}
           </div>
+        ) : error && events.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500">
+            Could not display audit events right now. Use Refresh above to try again.
+          </div>
         ) : events.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-slate-800">

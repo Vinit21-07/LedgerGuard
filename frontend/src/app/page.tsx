@@ -373,7 +373,7 @@ export default function LandingPage() {
                 "Image and scanned PDF reading is available when optional smart reading is enabled.",
                 "Vendor email drafts are editable templates only — PayParakh never sends emails automatically.",
                 "Demo workspaces are temporary, isolated per session, and expire automatically.",
-                "Test suite status: 121 automated backend tests passing plus Next.js production build verified locally.",
+                "Test suite status: 127 automated backend tests passing plus Next.js production build verified locally.",
               ].map((item) => (
                 <li
                   key={item}
