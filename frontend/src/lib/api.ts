@@ -84,6 +84,7 @@ export interface AuthUser {
   role: "admin" | "member" | string;
   invite_code?: string | null;
   is_demo: boolean;
+  google_linked?: boolean;
 }
 
 export async function authMe(): Promise<AuthUser | null> {
@@ -131,6 +132,16 @@ export async function authGoogle(payload: {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as AuthUser;
+}
+
+export async function linkGoogleAccount(credential: string): Promise<AuthUser> {
+  const res = await apiFetch(`${API_BASE_URL}/api/auth/google/link`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as AuthUser;
@@ -643,6 +654,7 @@ export interface OrgSettingsResponse {
   organization_name: string;
   is_demo: boolean;
   role: "admin" | "member" | string;
+  google_linked?: boolean;
   invite_code: string | null;
   members: OrgMember[];
 }

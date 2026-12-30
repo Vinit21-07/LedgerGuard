@@ -289,3 +289,90 @@ def test_invite_code_guesses_rate_limited_per_client_ip_with_vercel_headers(isol
             },
         )
         assert other_ip.status_code == 404
+
+
+def test_explicit_google_link_for_signed_in_user(isolated_app):
+    app, _ = isolated_app
+    with TestClient(app) as client:
+        # Unauthenticated link attempt -> 401
+        r_unauth = client.post(
+            "/api/auth/google/link",
+            json={"credential": "fake-google-token-1234567890"},
+        )
+        assert r_unauth.status_code == 401
+
+        # Demo user cannot link Google -> 403
+        r_demo = client.post("/api/auth/demo")
+        assert r_demo.status_code == 200
+        r_demo_link = client.post(
+            "/api/auth/google/link",
+            headers=_csrf(client),
+            json={"credential": "fake-google-token-1234567890"},
+        )
+        assert r_demo_link.status_code == 403
+
+        # Register normal password account
+        r_reg = client.post(
+            "/api/auth/register",
+            json={
+                "email": "meera@msme.in",
+                "password": "StrongPassword123!",
+                "full_name": "Meera",
+                "organization_name": "Meera Crafts",
+            },
+        )
+        assert r_reg.status_code == 201
+        assert r_reg.json()["google_linked"] is False
+
+        # Login via Google BEFORE linking still returns 409 (no auto-link at login)
+        meera_claims = {
+            "email": "meera@msme.in",
+            "name": "Meera",
+            "sub": "google-sub-meera-1",
+        }
+        with patch("app.main.verify_google_id_token", return_value=meera_claims):
+            r_login_before = client.post(
+                "/api/auth/google",
+                json={"credential": "fake-google-token-meera-12345"},
+            )
+            assert r_login_before.status_code == 409
+
+        # Mismatched Google email -> 403
+        wrong_email = {
+            "email": "other@msme.in",
+            "name": "Other",
+            "sub": "google-sub-other-1",
+        }
+        with patch("app.main.verify_google_id_token", return_value=wrong_email):
+            r_mismatch = client.post(
+                "/api/auth/google/link",
+                headers=_csrf(client),
+                json={"credential": "fake-google-token-other-12345"},
+            )
+            assert r_mismatch.status_code == 403
+
+        # Link with matching Google email while signed in -> 200
+        with patch("app.main.verify_google_id_token", return_value=meera_claims):
+            r_link = client.post(
+                "/api/auth/google/link",
+                headers=_csrf(client),
+                json={"credential": "fake-google-token-meera-12345"},
+            )
+            assert r_link.status_code == 200, r_link.text
+            assert r_link.json()["google_linked"] is True
+
+        # Subsequent settings check reflects google_linked=True
+        r_settings = client.get("/api/settings/org")
+        assert r_settings.status_code == 200
+        assert r_settings.json()["google_linked"] is True
+
+        # Now Google login succeeds using the linked google_sub
+        with patch("app.main.verify_google_id_token", return_value=meera_claims):
+            r_login_after = client.post(
+                "/api/auth/google",
+                json={"credential": "fake-google-token-meera-12345"},
+            )
+            assert r_login_after.status_code == 200, r_login_after.text
+            assert r_login_after.json()["email"] == "meera@msme.in"
+            assert r_login_after.json()["google_linked"] is True
+

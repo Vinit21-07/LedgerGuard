@@ -1,14 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Copy, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, Copy, RefreshCw, Trash2 } from "lucide-react";
 import {
   deleteAllOrgData,
   fetchOrgSettings,
+  linkGoogleAccount,
   OrgSettingsResponse,
   rotateInviteCode,
 } from "@/lib/api";
 import { formatDate } from "@/components/OverviewView";
+
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
+const GOOGLE_CONFIGURED =
+  Boolean(GOOGLE_CLIENT_ID) && !GOOGLE_CLIENT_ID.startsWith("your-id.");
 
 interface SettingsViewProps {
   onDataDeleted: () => void;
@@ -25,6 +30,8 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
   const [confirmText, setConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+  const googleLinkBtnRef = useRef<HTMLDivElement | null>(null);
 
   const loadSettings = useCallback(async () => {
     setIsLoading(true);
@@ -44,6 +51,61 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+
+  useEffect(() => {
+    if (
+      !GOOGLE_CONFIGURED ||
+      !settings ||
+      settings.is_demo ||
+      settings.google_linked ||
+      !googleLinkBtnRef.current
+    ) {
+      return;
+    }
+
+    const initGis = () => {
+      if (!window.google?.accounts?.id || !googleLinkBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (resp) => {
+          setError(null);
+          setStatusMessage(null);
+          setIsLinkingGoogle(true);
+          try {
+            const updated = await linkGoogleAccount(resp.credential);
+            setSettings((prev) =>
+              prev ? { ...prev, google_linked: Boolean(updated.google_linked) } : prev
+            );
+            setStatusMessage("Google account linked. You can now use Sign in with Google.");
+          } catch (err) {
+            setError(
+              err instanceof Error ? err.message : "Failed to link Google account."
+            );
+          } finally {
+            setIsLinkingGoogle(false);
+          }
+        },
+      });
+      googleLinkBtnRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleLinkBtnRef.current, {
+        theme: "outline",
+        size: "medium",
+        width: 260,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGis();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGis;
+    document.head.appendChild(script);
+  }, [settings]);
 
   const handleCopyInvite = async () => {
     if (!settings?.invite_code) return;
@@ -175,6 +237,47 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
                 </dd>
               </div>
             </dl>
+          </div>
+
+          {/* Link Google account (explicit opt-in for signed-in users) */}
+          <div className="rounded border border-slate-200 bg-white p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Link Google account
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Connect Google Sign-In to this account after signing in with your password. Your Google email must match your account email.
+                </p>
+              </div>
+              {settings.google_linked && (
+                <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Google account linked
+                </span>
+              )}
+            </div>
+
+            {settings.is_demo ? (
+              <p className="text-xs text-slate-500">
+                Linking a Google account is disabled in demo mode.
+              </p>
+            ) : settings.google_linked ? (
+              <p className="text-xs text-slate-600">
+                You can sign in using either your password or Sign in with Google.
+              </p>
+            ) : GOOGLE_CONFIGURED ? (
+              <div className="space-y-2">
+                <div ref={googleLinkBtnRef} />
+                {isLinkingGoogle && (
+                  <p className="text-xs text-slate-500">Verifying Google account…</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Google Sign-In is not configured for this environment.
+              </p>
+            )}
           </div>
 
           {/* Invite code (admin only) */}

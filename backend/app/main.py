@@ -100,6 +100,10 @@ class GoogleAuthRequest(BaseModel):
     invite_code: str | None = Field(default=None, max_length=32)
 
 
+class GoogleLinkRequest(BaseModel):
+    credential: str = Field(..., min_length=10)
+
+
 class AuthUserOut(BaseModel):
     id: str
     email: str
@@ -109,6 +113,7 @@ class AuthUserOut(BaseModel):
     role: str
     invite_code: str | None = None
     is_demo: bool
+    google_linked: bool = False
 
 
 def _to_auth_user_out(user: User, org: Organization) -> AuthUserOut:
@@ -125,6 +130,7 @@ def _to_auth_user_out(user: User, org: Organization) -> AuthUserOut:
             else None
         ),
         is_demo=user.is_demo or org.is_demo,
+        google_linked=bool(user.google_sub),
     )
 
 
@@ -505,6 +511,74 @@ def create_app() -> FastAPI:
         token = create_session(db, user)
         set_session_cookie(response, token, secure=cfg.is_production)
         return _to_auth_user_out(user, org)
+
+    @app.post("/api/auth/google/link", response_model=AuthUserOut, tags=["auth"])
+    def link_google_account(
+        payload: GoogleLinkRequest,
+        request: Request,
+        auth: AuthContext = Depends(get_current_session),
+        db: Session = Depends(get_db),
+        cfg: Settings = Depends(get_settings),
+    ) -> AuthUserOut:
+        """Explicitly link a verified Google ID token to the currently signed-in account.
+
+        Requires an active session + CSRF token. Never used for automatic email linking at login.
+        """
+        if auth.organization.is_demo or auth.user.is_demo:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Linking a Google account is disabled in demo mode.",
+            )
+
+        _enforce_rate_limit(request, db, f"google-link:{auth.user.id}")
+
+        try:
+            claims = verify_google_id_token(
+                payload.credential, cfg.GOOGLE_CLIENT_ID or ""
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=str(exc),
+            ) from exc
+
+        google_sub = str(claims.get("sub") or "").strip()
+        google_email = str(claims.get("email") or "").strip().lower()
+        if not google_sub:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google ID token is missing a subject identifier.",
+            )
+
+        if google_email != auth.user.email.strip().lower():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Google account email must match your signed-in account email.",
+            )
+
+        if auth.user.google_sub and auth.user.google_sub != google_sub:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A different Google account is already linked to this user.",
+            )
+
+        existing_owner = db.execute(
+            select(User).where(
+                User.google_sub == google_sub,
+                User.id != auth.user.id,
+            )
+        ).scalar_one_or_none()
+        if existing_owner is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This Google account is already linked to another user.",
+            )
+
+        auth.user.google_sub = google_sub
+        db.add(auth.user)
+        db.commit()
+        db.refresh(auth.user)
+        return _to_auth_user_out(auth.user, auth.organization)
 
     @app.post("/api/auth/invite/rotate", response_model=AuthUserOut, tags=["auth"])
     def rotate_invite_code(
@@ -1751,6 +1825,7 @@ def create_app() -> FastAPI:
             "organization_name": auth.organization.name,
             "is_demo": auth.organization.is_demo,
             "role": auth.user.role,
+            "google_linked": bool(auth.user.google_sub),
             "invite_code": (
                 auth.organization.invite_code
                 if (auth.user.role == "admin" and not auth.organization.is_demo)
