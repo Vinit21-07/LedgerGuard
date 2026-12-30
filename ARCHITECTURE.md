@@ -1,32 +1,58 @@
 # PayParakh — System Architecture
 
+**Frontend:** https://pay-parakh.vercel.app  
+**Backend API:** https://pay-parakh-api.vercel.app
+
 ## 1. High-Level Component Architecture
 
-PayParakh separates presentation, deterministic business logic, optional external AI adapters, and persistent storage into cleanly bounded layers:
+PayParakh runs as two Vercel projects backed by Supabase PostgreSQL and private Supabase Storage:
 
-- **Presentation Layer (`frontend/`, Next.js 15 App Router)**:
-  - `/` serves a static public landing page with a lazy-loaded `react-three-fiber` hero scene and Framer Motion scroll effects.
-  - `/app` serves the authenticated multi-tenant portal, sending HTTP-only cookies and double-submit `X-CSRF-Token` headers via `frontend/src/lib/api.ts`.
-- **API & Security Boundary (`backend/app/main.py`, `auth.py`, `google_auth.py`)**:
-  - FastAPI application enforcing authentication (`Depends(get_current_session)`), double-submit CSRF middleware on state-changing routes, CORS with explicit origins and credentials, and sliding-window login rate limiting.
+- **Presentation Layer (`frontend/`, Next.js 15 App Router — `https://pay-parakh.vercel.app`)**:
+  - `/` serves the public landing page with a lazy-loaded `react-three-fiber` hero scene and Framer Motion scroll effects.
+  - `/app` serves the authenticated multi-tenant portal, calling same-origin `/api/*` paths proxied via `next.config.mjs` to `https://pay-parakh-api.vercel.app` so HTTP-only cookies and `X-CSRF-Token` headers stay first-party.
+- **API & Security Boundary (`backend/app/main.py`, `auth.py`, `google_auth.py` — `https://pay-parakh-api.vercel.app`)**:
+  - FastAPI serverless app enforcing session auth (`Depends(get_current_session)`), double-submit CSRF middleware, strict `CORS_ORIGINS` (allowing `GET, POST, PATCH, DELETE, OPTIONS`), and database-backed per-IP rate limiting (Vercel `X-Forwarded-For` / `X-Real-IP` aware).
   - Resolves `organization_id` strictly from the server-side session record.
 - **Domain Services (deterministic Python)**:
-  - **Document Ingestion** (`pdf_service.py`): magic-byte signature validation, bounded chunked read (10 MB), page limit (20), encryption rejection, UUID disk persistence, and PyMuPDF text extraction.
-  - **Invoice vs PO Engine** (`audit_parser.py`, `audit_checks.py`, `gstin.py`): exact `Decimal` arithmetic, GSTIN mod-36 check digit, exact-first then fuzzy line-item matching requiring user approval.
-  - **Contract Review Engine** (`contract_review.py`, `clause_rag.py`, `clause_checklist.json`): 9-type keyword rules, whitespace-normalized verbatim quote verifier, legal-language sanitizer, and pure-Python BM25 checklist retrieval.
-  - **Tamper-Evident Audit Log** (`audit_chain.py`): sequential SHA-256 hash chain over canonical JSON metadata (never document text).
-  - **Reporting & Comms** (`report_service.py`): PyMuPDF vector-header PDF report exporter and deterministic vendor email template builder.
+  - **Document Ingestion** (`pdf_service.py`, `storage_service.py`): magic-byte validation for PDF, JPG, PNG, WEBP, and DOCX (rejects old `.doc`), 4 MB production cap, 20-page PDF limit, encryption rejection, UUID object keys in private Supabase Storage.
+  - **Classification & PO Pairing** (`doc_classifier.py`): content-based document type detection (`po`, `invoice`, `contract`, `unknown`) and pairing by PO reference → supplier GSTIN → manual user selection.
+  - **Invoice vs PO Engine** (`audit_parser.py`, `audit_checks.py`, `gstin.py`): exact `Decimal` arithmetic, GSTIN mod-36 check digit, Indian state/UT name-to-code mapping (with unreadable PoS warning), mixed per-line GST rates, separate CGST/SGST rounding, whole-rupee round-off (`low` ≤ ₹0.50), 1-to-1 repeated line-item matching, and fuzzy matching requiring user approval.
+  - **Vendors Service** (`vendors_service.py`): GSTIN-grouped invoices with `Decimal` totals, flagged counts, unit-price timelines, and price-increase alerts.
+  - **Contract Review Engine** (`contract_review.py`, `clause_rag.py`, `clause_checklist.json`): 9-type keyword rules, deduplication merging with optional LLM output, whitespace-normalized verbatim quote verifier, legal-language sanitizer, persisted accept/dismiss decisions, and pure-Python BM25 checklist retrieval.
+  - **Tamper-Evident Audit Log** (`audit_chain.py`): sequential SHA-256 hash chain over canonical JSON metadata (never document text), serialized with PostgreSQL `pg_advisory_xact_lock` per workspace (SQLite mutex locally).
+  - **Reporting & Comms** (`report_service.py`): server-built Unicode PDF report (Noto Sans, renders `₹`, groups by document, separates passed checks, includes saved decisions) and deterministic vendor email template builder.
 - **Optional External AI Adapters**:
   - `llm_extract.py`: non-template invoice/PO extraction fallback with strict Pydantic validation and text-grounding verification.
-  - `contract_llm.py`: optional clause enhancement where unverified quotes are discarded.
-  - `vision_extract.py`: optional vision transcription for PNG, JPEG, and scanned (text-less) PDFs.
+  - `ai_doc_check.py`: two-pass reading accuracy verification (`matched` / `needs_review` / `not_found`).
+  - `contract_llm.py`: optional clause enhancement merged by clause type, page, and quote overlap (unverified quotes discarded).
+  - `vision_extract.py`: optional vision OCR for images and scanned (text-less) PDFs.
 - **Persistence Layer**:
-  - SQLite with `PRAGMA foreign_keys=ON` enforced on every connection, `ON DELETE CASCADE`, unique constraints, and composite indexes.
-  - Local filesystem `uploads/` directory storing only random UUID-named binary files.
+  - Supabase PostgreSQL with SQLAlchemy `NullPool`, Row-Level Security, foreign keys, unique constraints, and composite indexes (migrations `001`–`005`).
+  - Private Supabase Storage bucket (`public = FALSE`) storing only random UUID-keyed files.
 
 ---
 
-## 2. Entity-Relationship Diagram
+## 2. Deployment Architecture
+
+```mermaid
+flowchart TB
+  Browser["User Browser"]
+  FE["Vercel Frontend\nhttps://pay-parakh.vercel.app\nNext.js 15 + /api/* Rewrite Proxy"]
+  BE["Vercel Backend\nhttps://pay-parakh-api.vercel.app\nFastAPI (@vercel/python)"]
+  PG[("Supabase PostgreSQL\nSession Pooler · NullPool · RLS")]
+  ST[("Supabase Storage\nPrivate Bucket · UUID Keys")]
+  EXT["Optional APIs\nGoogle tokeninfo · LLM / Vision"]
+
+  Browser -->|HTTPS| FE
+  FE -->|/api/* first-party proxy| BE
+  BE -->|SQLAlchemy| PG
+  BE -->|service_role| ST
+  BE -.->|Optional HTTPS| EXT
+```
+
+---
+
+## 3. Entity-Relationship Diagram
 
 ```mermaid
 erDiagram
@@ -34,10 +60,13 @@ erDiagram
   ORGANIZATIONS ||--o{ USER_SESSIONS : "scopes"
   ORGANIZATIONS ||--o{ DOCUMENTS : "owns"
   ORGANIZATIONS ||--o{ INVOICE_RECORDS : "tracks"
+  ORGANIZATIONS ||--o{ CONTRACT_FINDING_DECISIONS : "persists"
   ORGANIZATIONS ||--o{ AUDIT_EVENTS : "records"
   USERS ||--o{ USER_SESSIONS : "holds"
   DOCUMENTS ||--o{ DOCUMENT_PAGES : "extracts"
   DOCUMENTS ||--o| INVOICE_RECORDS : "indexes"
+  DOCUMENTS ||--o{ CONTRACT_FINDING_DECISIONS : "stores decisions"
+  DOCUMENTS |o--o{ DOCUMENTS : "paired_po_document_id"
 
   ORGANIZATIONS {
     string id PK
@@ -51,6 +80,7 @@ erDiagram
     string id PK
     string organization_id FK
     string email UK
+    string google_sub UK "nullable"
     string full_name
     string password_hash
     string role "admin | member"
@@ -76,6 +106,8 @@ erDiagram
     int page_count
     string sha256_hash
     string status "extracted | vision_extracted"
+    string doc_type "po | invoice | contract | unknown"
+    string paired_po_document_id FK "nullable"
     datetime created_at
   }
 
@@ -96,6 +128,17 @@ erDiagram
     datetime created_at
   }
 
+  CONTRACT_FINDING_DECISIONS {
+    int id PK
+    string organization_id FK
+    string document_id FK
+    string clause_type
+    string finding_title
+    int page "nullable"
+    string decision "accepted | dismissed"
+    datetime updated_at
+  }
+
   AUDIT_EVENTS {
     int id PK
     string workspace_id "org scope, indexed"
@@ -106,54 +149,63 @@ erDiagram
     string entry_hash "SHA-256"
     datetime created_at
   }
+
+  AUTH_RATE_LIMITS {
+    int id PK
+    string bucket_key "indexed"
+    datetime created_at
+  }
 ```
 
 ---
 
-## 3. Invoice Audit Sequence Diagram
+## 4. Invoice Audit & New Check Sequence Diagram
 
 ```mermaid
 sequenceDiagram
   actor User
   participant UI as Next.js (/app)
-  participant API as FastAPI
-  participant DB as SQLite
+  participant API as FastAPI Backend
+  participant DB as Supabase Postgres
+  participant ST as Private Storage
   participant LLM as Optional LLM API
 
-  User->>UI: Upload PO / Invoice (PDF, PNG, JPG)
+  User->>UI: Upload PO / Invoice (PDF, JPG, PNG, WEBP, DOCX)
+  UI->>UI: Compress large photos in browser to fit 4 MB
   UI->>API: POST /api/documents/upload (cookie + X-CSRF-Token)
-  API->>API: Validate signature, size (<=10MB), pages (<=20)
-  API->>API: PyMuPDF text extraction (vision LLM if scanned/image)
-  API->>DB: Insert Document + DocumentPages + AuditEvent (hash-chained)
-  API-->>UI: 201 Created (UUID stored filename)
+  API->>API: Magic-byte check, size (<= 4 MB prod), pages (<= 20)
+  API->>API: Extract text (PyMuPDF / DOCX / optional Vision LLM)
+  API->>API: Classify doc_type from content
+  API->>ST: Store UUID-keyed file
+  API->>DB: Insert Document + DocumentPages + AuditEvent (locked chain)
+  API-->>UI: 201 Created
 
-  User->>UI: Open Invoice Audit
+  User->>UI: Open New Check / Invoice Audit
+  UI->>API: GET /api/audit/matches
+  API-->>UI: PO pairing candidates (ref → GSTIN → manual pick)
   UI->>API: GET /api/documents/{id}/extract
-  API->>API: Run deterministic template parser first
-  opt Template incomplete & LLM_API_KEY set
-    API->>LLM: Send text wrapped in <UNTRUSTED_DOCUMENT>
-    LLM-->>API: JSON candidate fields
-    API->>API: Validate Pydantic schema & flag ungrounded fields
-  end
-  API-->>UI: ExtractedDocumentData (requires_confirmation if LLM/vision)
+  API->>API: Run template parser first (optional LLM fallback if set)
+  API-->>UI: ExtractedDocumentData (confirmation gate)
 
-  User->>UI: Confirm/edit fields & approve any fuzzy matches
-  UI->>API: POST /api/audit/run
-  API->>API: Exact Decimal checks + PO variance comparison
-  API->>DB: Append hash-chained AuditEvent (analysis)
-  API-->>UI: Findings (with page + source text) & Passed Checks
+  User->>UI: Confirm/edit fields (incl. optional per-line GST %)
+  UI->>API: POST /api/audit/run (ignores client existing_invoices)
+  API->>DB: Load org existing_invoices & verify doc ownership
+  API->>API: Decimal checks, PoS name/code, GST rounding, 1-to-1 line match
+  API->>DB: Upsert InvoiceRecord + append locked AuditEvent
+  API-->>UI: Verdict findings, comparison table & Passed Checks
 ```
 
 ---
 
-## 4. Contract Review Sequence Diagram
+## 5. Contract Review Sequence Diagram
 
 ```mermaid
 sequenceDiagram
   actor User
   participant UI as Next.js (/app)
-  participant API as FastAPI
+  participant API as FastAPI Backend
   participant RAG as BM25 Checklist
+  participant DB as Supabase Postgres
   participant LLM as Optional LLM API
 
   User->>UI: Review Vendor Agreement
@@ -162,20 +214,21 @@ sequenceDiagram
   opt LLM_API_KEY configured
     API->>LLM: Request structured clauses (<UNTRUSTED_DOCUMENT>)
     LLM-->>API: Candidate findings
-    API->>API: Discard any quote not verbatim in normalized page text
+    API->>API: Discard unverified quotes & merge overlapping rule+LLM clauses
   end
-  API->>API: Sanitize "illegal"/"unenforceable" -> "review required"
+  API->>API: Sanitize legal wording ("review required")
   API->>RAG: Retrieve best checklist entry (or "no reference found")
-  API-->>UI: ContractReviewResponse (pages + verified findings + refs)
-  User->>UI: Click card (highlights quote), Accept/Dismiss, Export PDF
+  API->>DB: Load persisted accept/dismiss decisions
+  API-->>UI: ContractReviewResponse
+  User->>UI: Accept/Dismiss → POST /api/contracts/{id}/decision
+  User->>UI: Export → POST /api/reports/export-pdf (server-built Unicode PDF)
 ```
 
 ---
 
-## 5. Scalability & Production Evolution
+## 6. Operational Notes & Future Scaling
 
-The current single-process SQLite + local disk design keeps setup zero-dependency and auditable for prototype and early pilot usage. For multi-instance production deployment:
-1. Swap SQLite for **PostgreSQL** (with Row-Level Security mirroring `organization_id` scoping) and **Alembic** migrations.
-2. Move `uploads/` to encrypted **object storage** (S3 / GCS) with short-lived server-side access.
-3. Move the in-memory `LoginRateLimiter` to **Redis**.
-4. Place vision/LLM extraction onto an **async job queue** (Celery / RQ / Cloud Tasks) with retry/backoff for provider `503` spikes.
+The current deployment runs on Vercel serverless functions + Supabase PostgreSQL (`NullPool`) + private Supabase Storage with database-backed sessions and rate limits. Future evolution:
+1. Move vision/LLM extraction to an async job queue with retry/backoff for provider `503` spikes.
+2. Add accounting export connectors (Tally XML / Zoho Books CSV).
+3. Add optional authorized GSTN GSP live verification alongside local mod-36 checks.
