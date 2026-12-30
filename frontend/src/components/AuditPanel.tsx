@@ -336,7 +336,7 @@ export default function AuditPanel({
     setIsExporting(true);
     try {
       const blob = await exportReportPdf({
-        report_title: "LedgerGuard — Invoice vs PO Audit Report",
+        report_title: "PayParakh — Invoice vs PO Audit Report",
         document_names: [
           poData?.doc_number ? `PO ${poData.doc_number}` : "Purchase Order",
           invData?.doc_number ? `Invoice ${invData.doc_number}` : "Invoice",
@@ -354,7 +354,7 @@ export default function AuditPanel({
         })),
         is_demo_data: label === "SYNTHETIC",
       });
-      triggerBlobDownload(blob, "ledgerguard-invoice-audit-report.pdf");
+      triggerBlobDownload(blob, "payparakh-invoice-audit-report.pdf");
       onDocumentsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to export PDF report.");

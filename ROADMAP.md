@@ -1,4 +1,4 @@
-# LedgerGuard — Implementation Roadmap
+# PayParakh — Implementation Roadmap
 
 ## Phase 1: Core Prototype Foundation *(Completed)*
 - [x] Next.js 15 + TypeScript + Tailwind frontend and FastAPI + SQLAlchemy + SQLite backend.
@@ -14,7 +14,7 @@
 - [x] Pure-Python BM25 checklist RAG over self-authored `clause_checklist.json`.
 - [x] Exact-first then fuzzy line-item matching with explicit user approval.
 - [x] Tamper-evident SHA-256 hash-chained audit log (`Verify integrity` UI & endpoint).
-- [x] PDF review report export with vector LedgerGuard header and non-advice disclaimer.
+- [x] PDF review report export with vector PayParakh header and non-advice disclaimer.
 - [x] Copy-only deterministic vendor discrepancy email drafter.
 - [x] Downloadable synthetic sample files, first-run checklist, and "About this result" panel.
 - [x] Dark navy landing page (`/`) with lazy-loaded 3D scene and split-screen login (`/app`).

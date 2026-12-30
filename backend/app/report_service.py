@@ -50,7 +50,7 @@ class ReportFindingItem(BaseModel):
 
 
 class ExportReportRequest(BaseModel):
-    report_title: str = "LedgerGuard Review Report"
+    report_title: str = "PayParakh Review Report"
     document_names: list[str] = Field(default_factory=list)
     findings: list[ReportFindingItem] = Field(default_factory=list)
     is_demo_data: bool = False
@@ -75,7 +75,7 @@ class DraftVendorEmailResponse(BaseModel):
     subject: str
     body: str
     generated_by: str = "template"
-    notice: str = "Draft only — review before sending. LedgerGuard never sends emails automatically."
+    notice: str = "Draft only — review before sending. PayParakh never sends emails automatically."
 
 
 DISCLAIMER_TEXT = (
@@ -171,8 +171,8 @@ def generate_review_report_pdf(payload: ExportReportRequest) -> bytes:
             chk.finish(color=(1, 1, 1), width=1.6, lineCap=1, lineJoin=1)
             chk.commit()
 
-            p.insert_text((x + 30, y_top + 16), "Ledger", fontsize=12.5, color=(0.043, 0.063, 0.149), fontname="hebo")
-            p.insert_text((x + 72, y_top + 16), "Guard", fontsize=12.5, color=(0.184, 0.42, 1.0), fontname="hebo")
+            p.insert_text((x + 30, y_top + 16), "Pay", fontsize=12.5, color=(0.043, 0.063, 0.149), fontname="hebo")
+            p.insert_text((x + 54, y_top + 16), "Parakh", fontsize=12.5, color=(0.184, 0.42, 1.0), fontname="hebo")
 
         def new_page(title_text: str) -> tuple[pymupdf.Page, float]:
             p = doc.new_page(width=595, height=page_height)

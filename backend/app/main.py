@@ -132,7 +132,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
-        title="LedgerGuard API",
+        title="PayParakh API",
         description="Contract and invoice risk-screening prototype for Indian MSMEs.",
         version="0.1.0",
         lifespan=lifespan,
@@ -403,7 +403,7 @@ def create_app() -> FastAPI:
     def health_check(cfg: Settings = Depends(get_settings)) -> HealthResponse:
         return HealthResponse(
             status="ok",
-            service="ledgerguard-api",
+            service="payparakh-api",
             workspace_mode="demo",
             workspace_id=cfg.DEMO_WORKSPACE_ID,
             limits=HealthLimits(
@@ -972,7 +972,7 @@ def create_app() -> FastAPI:
             content=pdf_bytes,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": 'attachment; filename="ledgerguard-review-report.pdf"'
+                "Content-Disposition": 'attachment; filename="payparakh-review-report.pdf"'
             },
         )
 

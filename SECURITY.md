@@ -1,8 +1,8 @@
-# LedgerGuard — Security Policy & Architecture
+# PayParakh — Security Policy & Architecture
 
 ## 1. Security Model Overview
 
-LedgerGuard handles sensitive commercial documents (invoices, purchase orders, vendor contracts) and applies defense-in-depth across authentication, authorization, file ingestion, AI boundaries, and auditability.
+PayParakh handles sensitive commercial documents (invoices, purchase orders, vendor contracts) and applies defense-in-depth across authentication, authorization, file ingestion, AI boundaries, and auditability.
 
 ---
 

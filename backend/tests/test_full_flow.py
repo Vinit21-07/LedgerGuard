@@ -150,7 +150,7 @@ def test_complete_end_to_end_demo_flow(e2e_client):
     export_res = client.post(
         "/api/reports/export-pdf",
         json={
-            "report_title": "LedgerGuard E2E Report",
+            "report_title": "PayParakh E2E Report",
             "document_names": [
                 po_doc["original_filename"],
                 inv_doc["original_filename"],

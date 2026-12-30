@@ -195,7 +195,7 @@ export default function ContractReviewPanel({
     setIsExporting(true);
     try {
       const blob = await exportReportPdf({
-        report_title: "LedgerGuard — Contract Review Report",
+        report_title: "PayParakh — Contract Review Report",
         document_names: [review.filename],
         findings: findings.map((f) => ({
           title: f.title,
@@ -210,7 +210,7 @@ export default function ContractReviewPanel({
         })),
         is_demo_data: review.label === "SYNTHETIC",
       });
-      triggerBlobDownload(blob, "ledgerguard-contract-review-report.pdf");
+      triggerBlobDownload(blob, "payparakh-contract-review-report.pdf");
       onDocumentsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to export PDF report.");

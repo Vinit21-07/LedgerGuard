@@ -38,7 +38,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1026]/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="inline-flex items-center">
-            <Logo variant="dark" />
+            <Logo variant="dark" subtitle="Parakho, phir pay karo" />
           </Link>
 
           <nav className="hidden items-center gap-6 text-xs font-medium text-slate-300 md:flex">
@@ -102,7 +102,7 @@ export default function LandingPage() {
                 </span>
               </h1>
               <p className="text-sm leading-relaxed text-slate-300">
-                Upload purchase orders, tax invoices, and vendor agreements. LedgerGuard
+                Upload purchase orders, tax invoices, and vendor agreements. PayParakh
                 checks arithmetic in fixed-point{" "}
                 <code className="font-mono text-xs text-[#22D3EE]">Decimal</code> math,
                 highlights risky clauses with verbatim page quotes, and protects every
@@ -167,7 +167,7 @@ export default function LandingPage() {
                     <span className="h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
                   </div>
                   <span className="font-mono text-[10px] text-slate-400">
-                    LedgerGuard /app — Synthetic Demo Preview
+                    PayParakh /app — Synthetic Demo Preview
                   </span>
                   <span className="rounded bg-[#2F6BFF]/30 px-2 py-0.5 text-[10px] font-semibold text-[#22D3EE]">
                     SYNTHETIC
@@ -359,8 +359,8 @@ export default function LandingPage() {
                 "GSTIN checks validate format and mod-36 checksum only — not government portal verification.",
                 "No ITC eligibility determinations and no legal or tax advice. Flags mean \"review required\".",
                 "Image and scanned PDF extraction require an optional LLM_API_KEY configured on the server.",
-                "Template parsing targets LedgerGuard's layout; other layouts fall back to LLM or manual editing.",
-                "Vendor email drafts are editable templates only — LedgerGuard never sends emails automatically.",
+                "Template parsing targets PayParakh's layout; other layouts fall back to LLM or manual editing.",
+                "Vendor email drafts are editable templates only — PayParakh never sends emails automatically.",
                 "Uses a single-process local database suitable for prototype and demo scale, not concurrent production traffic.",
               ].map((item) => (
                 <li
@@ -379,7 +379,7 @@ export default function LandingPage() {
       <footer className="bg-[#0B1026] py-7 text-slate-300">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 text-xs">
           <div className="flex items-center gap-4">
-            <Logo variant="dark" size="sm" />
+            <Logo variant="dark" size="sm" subtitle="Parakho, phir pay karo" />
             <span className="text-slate-400">
               Contract &amp; invoice risk-screening prototype (not legal or tax advice).
             </span>

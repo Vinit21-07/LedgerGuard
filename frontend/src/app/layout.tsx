@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LedgerGuard — Contract & Invoice Risk Screening (Demo)",
+  title: "PayParakh — Parakho, phir pay karo (Demo)",
   description:
     "Contract and invoice risk-screening prototype for Indian MSMEs. Demo workspace.",
 };

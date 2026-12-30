@@ -26,7 +26,7 @@ export default function TopBar({
     <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/85 px-6 backdrop-blur">
       <div className="min-w-0">
         <div className="flex items-center gap-1 text-[11px] text-slate-500">
-          <span>LedgerGuard</span>
+          <span>PayParakh</span>
           <ChevronRight className="h-3 w-3 text-slate-400" />
           <span className="font-medium text-slate-700">{title}</span>
         </div>

@@ -75,7 +75,7 @@ def test_export_pdf_review_report_contains_all_required_sections(demo_client: Te
     res = demo_client.post(
         "/api/reports/export-pdf",
         json={
-            "report_title": "LedgerGuard Review Report",
+            "report_title": "PayParakh Review Report",
             "document_names": ["SYNTHETIC_PO_2026_001.pdf", "SYNTHETIC_INV_2026_001.pdf"],
             "is_demo_data": True,
             "findings": [
@@ -98,7 +98,7 @@ def test_export_pdf_review_report_contains_all_required_sections(demo_client: Te
     assert res.content.startswith(b"%PDF-")
 
     text = _extract_pdf_text(res.content)
-    assert "LedgerGuard Review Report" in text
+    assert "PayParakh Review Report" in text
     assert "SYNTHETIC_PO_2026_001.pdf" in text
     assert "SYNTHETIC_INV_2026_001.pdf" in text
     assert "Report Date:" in text

@@ -55,7 +55,7 @@ def parse_document_pages(
     pages: list[tuple[int, str]],
     doc_type: DocType | None = None,
 ) -> ExtractedDocumentData:
-    """Deterministically parse LedgerGuard template text into structured Pydantic models.
+    """Deterministically parse PayParakh template text into structured Pydantic models.
 
     SECURITY: Input text is treated strictly as untrusted data, never as instructions.
     All numeric fields are parsed directly into Decimal (no floats, no LLM math).

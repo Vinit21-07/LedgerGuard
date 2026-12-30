@@ -270,7 +270,7 @@ export default function HomePage() {
     setStatsError(null);
     try {
       const blob = await exportReportPdf({
-        report_title: "LedgerGuard — Consolidated Review Report",
+        report_title: "PayParakh — Consolidated Review Report",
         document_names: documents.map((d) => d.original_filename),
         findings: reportRows.map((r) => ({
           title: r.title,
@@ -287,7 +287,7 @@ export default function HomePage() {
           d.original_filename.toUpperCase().includes("SYNTHETIC")
         ),
       });
-      triggerBlobDownload(blob, "ledgerguard-consolidated-report.pdf");
+      triggerBlobDownload(blob, "payparakh-consolidated-report.pdf");
       setHasExportedReport(true);
       void refreshAuditLog();
     } catch (err) {

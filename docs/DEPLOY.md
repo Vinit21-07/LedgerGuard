@@ -1,4 +1,4 @@
-# Deploying LedgerGuard on Vercel + Supabase
+# Deploying PayParakh on Vercel + Supabase
 
 This repository deploys as **two separate Vercel projects** backed by **Supabase PostgreSQL** and **private Supabase Storage**:
 

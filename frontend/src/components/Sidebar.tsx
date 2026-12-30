@@ -65,7 +65,7 @@ export default function Sidebar({
       <div className="border-b border-white/10 px-4 py-4">
         <Logo
           variant="dark"
-          subtitle="Contract & Invoice Risk Screening"
+          subtitle="Parakho, phir pay karo"
         />
       </div>
 

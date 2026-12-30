@@ -34,7 +34,7 @@ def _valid_prod_settings(**overrides) -> Settings:
 
 
 def test_production_rejects_sqlite():
-    cfg = _valid_prod_settings(DATABASE_URL="sqlite:///./ledgerguard.db")
+    cfg = _valid_prod_settings(DATABASE_URL="sqlite:///./payparakh.db")
     with pytest.raises(RuntimeError, match="SQLite is forbidden"):
         cfg.validate_production_settings()
 

@@ -1,4 +1,4 @@
-# LedgerGuard — Technical Documentation
+# PayParakh — Technical Documentation
 
 ## 1. Local Setup Guide
 
@@ -30,7 +30,7 @@ Verify both services:
 ## 2. Configuration Reference
 
 ### Backend (`backend/.env`)
-- `DATABASE_URL` — SQLAlchemy connection string (default `sqlite:///./ledgerguard.db`).
+- `DATABASE_URL` — SQLAlchemy connection string (default `sqlite:///./payparakh.db`).
 - `UPLOAD_DIR` — Local path for UUID-named uploaded files (default `./uploads`).
 - `DEMO_WORKSPACE_ID` — Server-side ID for the one-click demo organisation (default `demo-workspace`).
 - `CORS_ORIGINS` — Comma-separated allowed browser origins (default `http://localhost:3000,http://127.0.0.1:3000`).
@@ -81,7 +81,7 @@ All mutation endpoints (`POST`, `DELETE`) require the `X-CSRF-Token` header matc
 - `POST /api/contracts/{document_id}/review` — Runs 9-category keyword detection, optional LLM enhancement with verbatim quote verification, legal-language sanitization, and BM25 checklist retrieval.
 
 ### Reports, Audit Log, Demo & Settings Endpoints
-- `POST /api/reports/export-pdf` — Generates a downloadable PDF review report with vector LedgerGuard header, findings, reviewer decisions, and non-advice disclaimer.
+- `POST /api/reports/export-pdf` — Generates a downloadable PDF review report with vector PayParakh header, findings, reviewer decisions, and non-advice disclaimer.
 - `GET /api/audit-log` — Lists up to 200 recent metadata-only events (newest first).
 - `POST /api/audit-log` — Records metadata-only user actions (`correction`, `accept`, `dismiss`, etc.).
 - `GET /api/audit-log/verify` — Verifies the sequential SHA-256 hash chain for the caller's organisation.

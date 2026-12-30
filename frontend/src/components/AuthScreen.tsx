@@ -153,7 +153,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <Link href="/" className="inline-flex items-center">
-              <Logo variant="light" />
+              <Logo variant="light" subtitle="Parakho, phir pay karo" />
             </Link>
             <Link
               href="/"

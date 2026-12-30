@@ -1,10 +1,10 @@
-# LedgerGuard
+# PayParakh
 
 **Deterministic Contract & Invoice Risk-Screening Platform for Indian MSMEs**
 
-LedgerGuard helps Indian Micro, Small, and Medium Enterprises (MSMEs) catch billing errors, purchase-order discrepancies, GST format anomalies, and risky vendor contract clauses **before** approving payment or signing an agreement. Every monetary calculation is executed in fixed-point `Decimal` code — language models never calculate or approve totals.
+PayParakh helps Indian Micro, Small, and Medium Enterprises (MSMEs) catch billing errors, purchase-order discrepancies, GST format anomalies, and risky vendor contract clauses **before** approving payment or signing an agreement. Every monetary calculation is executed in fixed-point `Decimal` code — language models never calculate or approve totals.
 
-> **Important Disclaimer:** LedgerGuard is an independent software prototype. It is **not** a government service, is **not** affiliated with GSTN, and does **not** provide legal or tax advice. GSTIN validation checks format and mod-36 checksum only (not government portal verification). Every contract flag indicates **"review required"**, never a legal conclusion.
+> **Important Disclaimer:** PayParakh is an independent software prototype. It is **not** a government service, is **not** affiliated with GSTN, and does **not** provide legal or tax advice. GSTIN validation checks format and mod-36 checksum only (not government portal verification). Every contract flag indicates **"review required"**, never a legal conclusion.
 
 ---
 
@@ -33,7 +33,7 @@ LedgerGuard helps Indian Micro, Small, and Medium Enterprises (MSMEs) catch bill
 
 Indian MSMEs frequently process vendor invoices and service contracts with lean finance and operations teams, without dedicated legal counsel or enterprise ERP controls:
 
-| Pain Point | Business Impact | How LedgerGuard Addresses It |
+| Pain Point | Business Impact | How PayParakh Addresses It |
 | --- | --- | --- |
 | **Silent invoice arithmetic errors** | Overpayments from wrong line totals, subtotals, tax splits, or printed grand totals. | Fixed-point `Decimal` checks verify every line item, subtotal, CGST/SGST vs IGST regime, tax rate math, and grand total deterministically. |
 | **Purchase order vs. invoice drift** | Unapproved unit price hikes or quantity over-billing slip past manual review. | Exact-first then fuzzy line-item matching (with explicit human approval) compares PO vs. invoice unit prices and quantities. |
@@ -200,7 +200,7 @@ Full threat model and hardening checklist: [SECURITY.md](SECURITY.md).
 ## Project Structure
 
 ```text
-LedgerGuard/
+PayParakh/
 ├── README.md                 # Complete project overview & quick-start guide
 ├── ARCHITECTURE.md           # Component, sequence, and ER diagrams
 ├── DOCUMENTATION.md          # Detailed API reference, env vars, guides
@@ -314,7 +314,7 @@ npm run dev
 ### `backend/.env`
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | No | `sqlite:///./ledgerguard.db` | SQLAlchemy database URL |
+| `DATABASE_URL` | No | `sqlite:///./payparakh.db` | SQLAlchemy database URL |
 | `UPLOAD_DIR` | No | `./uploads` | Directory for UUID-named uploaded files |
 | `DEMO_WORKSPACE_ID` | No | `demo-workspace` | Server-assigned demo organisation ID |
 | `CORS_ORIGINS` | No | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed origins |
@@ -397,7 +397,7 @@ Test coverage includes: upload validation & magic-byte checks, invoice/PO determ
 - **No government GST portal verification or ITC eligibility determination.**
 - **Not legal or tax advice** — all flags mean `review required`.
 - **Optional external AI**: Vision extraction (JPG/PNG/scanned PDF), non-template LLM extraction fallback, and LLM contract enhancement require `LLM_API_KEY` in `backend/.env`.
-- **Template parser scope**: Auto-parsing targets LedgerGuard's PO/Invoice layout (`0/21` scalar fields on the 3 alternate layouts without an LLM).
+- **Template parser scope**: Auto-parsing targets PayParakh's PO/Invoice layout (`0/21` scalar fields on the 3 alternate layouts without an LLM).
 - **Email drafting only**: Never sends emails automatically.
 - **Contract decision persistence**: `Accept`/`Dismiss` actions are recorded in the audit log, but not stored in a separate per-finding table across full reloads.
 - **Single-process local database & in-memory rate limiter**: Designed for prototype and demo scale; see [ROADMAP.md](ROADMAP.md) for production migration steps.

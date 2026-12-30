@@ -1,6 +1,6 @@
-# LedgerGuard Engineering Map
+# PayParakh Engineering Map
 
-This document maps each computer science concept used in LedgerGuard to the exact file that implements it.
+This document maps each computer science concept used in PayParakh to the exact file that implements it.
 
 | CS Concept | Implementation Detail | File(s) |
 | --- | --- | --- |

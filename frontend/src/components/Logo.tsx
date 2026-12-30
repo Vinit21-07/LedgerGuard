@@ -57,7 +57,7 @@ export function LogoMark({ size = 40 }: { size?: number }) {
 
 export default function Logo({
   variant = "dark",
-  subtitle,
+  subtitle = "Parakho, phir pay karo",
   size = "md",
 }: LogoProps) {
   const isDark = variant === "dark";
@@ -72,10 +72,10 @@ export default function Logo({
           className={`${textSize} font-bold leading-none tracking-[-0.02em]`}
         >
           <span className={isDark ? "text-white" : "text-[#0B1026]"}>
-            Ledger
+            Pay
           </span>
           <span className={isDark ? "text-[#22D3EE]" : "text-[#2F6BFF]"}>
-            Guard
+            Parakh
           </span>
         </span>
       </div>

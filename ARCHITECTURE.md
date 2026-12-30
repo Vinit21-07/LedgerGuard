@@ -1,8 +1,8 @@
-# LedgerGuard — System Architecture
+# PayParakh — System Architecture
 
 ## 1. High-Level Component Architecture
 
-LedgerGuard separates presentation, deterministic business logic, optional external AI adapters, and persistent storage into cleanly bounded layers:
+PayParakh separates presentation, deterministic business logic, optional external AI adapters, and persistent storage into cleanly bounded layers:
 
 - **Presentation Layer (`frontend/`, Next.js 15 App Router)**:
   - `/` serves a static public landing page with a lazy-loaded `react-three-fiber` hero scene and Framer Motion scroll effects.

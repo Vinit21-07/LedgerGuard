@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     DEMO_WORKSPACE_ID: str = "demo-workspace"
 
     # Database: defaults to local SQLite; set to Supabase PostgreSQL session pooler URL to enable Postgres
-    DATABASE_URL: str = "sqlite:///./ledgerguard.db"
+    DATABASE_URL: str = "sqlite:///./payparakh.db"
     UPLOAD_DIR: str = "./uploads"
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
