@@ -64,7 +64,7 @@ export default function AuditLogView({
             type="button"
             onClick={() => void handleVerify()}
             disabled={isVerifying || isLoading}
-            className="rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+            className="rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50"
           >
             {isVerifying ? "Verifying…" : "Verify integrity"}
           </button>
@@ -72,7 +72,7 @@ export default function AuditLogView({
             type="button"
             onClick={onRetry}
             disabled={isLoading}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             {isLoading ? "Loading…" : "Refresh"}
           </button>
@@ -124,8 +124,17 @@ export default function AuditLogView({
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            Loading audit log entries from database…
+          <div className="space-y-3 p-5" aria-label="Loading audit log">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3 last:border-0 last:pb-0"
+              >
+                <div className="h-4 w-28 animate-pulse rounded bg-slate-200" />
+                <div className="h-4 w-16 animate-pulse rounded bg-slate-200" />
+                <div className="h-4 w-44 animate-pulse rounded bg-slate-200" />
+              </div>
+            ))}
           </div>
         ) : events.length === 0 ? (
           <div className="p-10 text-center">
@@ -133,7 +142,7 @@ export default function AuditLogView({
               No audit events recorded yet
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Upload a PDF, load demo data, or run an analysis to record entries here.
+              Upload a document, load demo data, or run an analysis to record entries here.
             </p>
           </div>
         ) : (

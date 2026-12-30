@@ -29,6 +29,14 @@ const INVOICE_EXPLANATIONS: Record<string, { en: string; hinglish: string }> = {
     en: "Subtotal plus taxes does not equal the printed grand total on the invoice.",
     hinglish: "Subtotal aur tax jodkar printed grand total se match nahi kar raha.",
   },
+  grand_total_round_off: {
+    en: "Minor whole-rupee round-off (up to ₹0.50) between calculated and printed grand total.",
+    hinglish: "Calculated aur printed grand total mein ₹0.50 tak ka chhota round-off hai.",
+  },
+  tax_rate_unknown: {
+    en: "One or more line items are missing a GST rate. Confirm the rates before finalizing tax checks.",
+    hinglish: "Ek ya zyada items ka GST rate missing hai. Tax check se pehle rate confirm karein.",
+  },
   duplicate_invoice: {
     en: "An invoice with the same supplier GSTIN and invoice number already exists in your workspace.",
     hinglish: "Same supplier GSTIN aur invoice number wala invoice pehle se aapke workspace mein hai.",

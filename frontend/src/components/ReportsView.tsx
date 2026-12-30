@@ -53,7 +53,7 @@ export default function ReportsView({
             type="button"
             onClick={onExportPdf}
             disabled={isExporting || isLoading}
-            className="rounded-md bg-indigo-700 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+            className="rounded-md bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
           >
             {isExporting ? "Exporting PDF…" : "Export PDF Report"}
           </button>

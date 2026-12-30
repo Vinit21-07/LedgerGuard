@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import AiDocumentCheckPanel from "@/components/AiDocumentCheckPanel";
-import { DocumentDetail, DocumentSummary, formatBytes } from "@/lib/api";
+import {
+  DocumentDetail,
+  DocumentSummary,
+  formatBytes,
+  StoredDocType,
+} from "@/lib/api";
 import {
   compressImageIfNeeded,
   IMAGE_COMPRESS_LIMIT_BYTES,
@@ -25,6 +30,7 @@ interface DocumentsViewProps {
   onCloseDetail: () => void;
   onRequestDelete: (doc: DocumentSummary) => void;
   onRetryLoad: () => void;
+  onUpdateDocumentType?: (id: string, docType: StoredDocType) => void;
 }
 
 const ACCEPTED_EXTENSIONS = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx"];
@@ -138,6 +144,7 @@ export default function DocumentsView({
   onCloseDetail,
   onRequestDelete,
   onRetryLoad,
+  onUpdateDocumentType,
 }: DocumentsViewProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -394,7 +401,7 @@ export default function DocumentsView({
           <button
             type="submit"
             disabled={isUploading || isCompressing}
-            className="rounded-md bg-indigo-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+            className="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
           >
             {isUploading ? "Validating & Extracting…" : "Upload Document"}
           </button>
@@ -494,7 +501,26 @@ export default function DocumentsView({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">
-                        {inferDocumentType(doc.original_filename)}
+                        {onUpdateDocumentType ? (
+                          <select
+                            aria-label={`Document type for ${doc.original_filename}`}
+                            value={doc.doc_type ?? "unknown"}
+                            onChange={(e) =>
+                              onUpdateDocumentType(
+                                doc.id,
+                                e.target.value as StoredDocType
+                              )
+                            }
+                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-800"
+                          >
+                            <option value="invoice">Invoice</option>
+                            <option value="po">Purchase Order</option>
+                            <option value="contract">Contract</option>
+                            <option value="unknown">Other</option>
+                          </select>
+                        ) : (
+                          doc.doc_type || inferDocumentType(doc.original_filename)
+                        )}
                       </td>
                       <td className="px-4 py-3 tabular-nums text-slate-600">
                         {doc.page_count}
@@ -543,7 +569,7 @@ export default function DocumentsView({
 
       {/* Document Text Viewer */}
       {(isLoadingDetail || selectedDoc) && (
-        <div className="rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">

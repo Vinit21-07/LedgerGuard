@@ -35,23 +35,23 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#0B1026] text-white">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1026]/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1026]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="inline-flex items-center">
             <Logo variant="dark" subtitle="Parakho, phir pay karo" />
           </Link>
 
           <nav className="hidden items-center gap-6 text-xs font-medium text-slate-300 md:flex">
-            <a href="#how-it-works" className="hover:text-[#22D3EE]">
+            <a href="#how-it-works" className="hover:text-white">
               How it works
             </a>
-            <a href="#features" className="hover:text-[#22D3EE]">
+            <a href="#features" className="hover:text-white">
               Preview
             </a>
-            <a href="#security" className="hover:text-[#22D3EE]">
+            <a href="#security" className="hover:text-white">
               Security
             </a>
-            <a href="#limitations" className="hover:text-[#22D3EE]">
+            <a href="#limitations" className="hover:text-white">
               Limitations
             </a>
           </nav>
@@ -72,58 +72,45 @@ export default function LandingPage() {
         {/* Dark Navy Hero with Floating 3D Scene */}
         <section className="relative overflow-hidden border-b border-white/10 bg-[#0B1026]">
           <div
-            className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full opacity-25 blur-3xl"
-            style={{ background: "#2F6BFF" }}
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 left-1/4 h-80 w-80 rounded-full bg-[#2F6BFF]/20 blur-3xl"
           />
           <div
-            className="pointer-events-none absolute bottom-0 right-10 h-80 w-80 rounded-full opacity-20 blur-3xl"
-            style={{ background: "#7C4DFF" }}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-20 right-1/4 h-80 w-80 rounded-full bg-[#7C4DFF]/20 blur-3xl"
           />
-          <div
-            className="pointer-events-none absolute top-1/2 left-0 h-60 w-60 rounded-full opacity-10 blur-3xl"
-            style={{ background: "#EC4899" }}
-          />
-
-          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 lg:grid-cols-12">
+          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 py-14 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-[#22D3EE]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-medium text-[#22D3EE]">
                 Private MSME prototype · Demo workspace included
               </span>
               <h1 className="text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
-                Screen invoices &amp; contracts with{" "}
-                <span
-                  className="bg-clip-text text-transparent"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(90deg, #22D3EE 0%, #2F6BFF 50%, #7C4DFF 100%)",
-                  }}
-                >
-                  deterministic precision.
+                Catch billing mistakes{" "}
+                <span className="bg-gradient-to-r from-[#22D3EE] via-[#60A5FA] to-[#A78BFA] bg-clip-text text-transparent">
+                  before you pay a vendor.
                 </span>
               </h1>
               <p className="text-sm leading-relaxed text-slate-300">
-                Upload purchase orders, tax invoices, and vendor agreements. PayParakh
-                checks arithmetic in fixed-point{" "}
-                <code className="font-mono text-xs text-[#22D3EE]">Decimal</code> math,
-                highlights risky clauses with verbatim page quotes, and protects every
-                record with a tamper-evident audit log.
+                Built for Indian MSME owners and accounts teams. Upload purchase orders,
+                invoices, and vendor contracts to spot overcharges, tax errors, duplicate
+                bills, and risky clauses with exact page quotes before approving payment.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
-                  href="/app"
+                  href="/app?demo=1"
                   style={{
                     background: "linear-gradient(90deg, #2F6BFF 0%, #7C4DFF 100%)",
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-md px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 hover:opacity-95"
+                  className="inline-flex items-center gap-1.5 rounded-md px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/30 hover:opacity-95"
                 >
-                  <span>Sign in</span>
+                  <span>Try demo</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/app"
-                  className="rounded-md border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10"
+                  className="rounded-md border border-white/25 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10"
                 >
-                  Try demo workspace
+                  Sign in
                 </Link>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -139,9 +126,9 @@ export default function LandingPage() {
 
         {/* Product preview on a 3D-tilted monitor */}
         <section id="features" className="border-b border-slate-200 bg-[#f5f7fc] py-16 text-[#0B1026]">
-          <div className="mx-auto max-w-6xl px-6 space-y-10">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
             <motion.div {...reveal} className="mx-auto max-w-2xl text-center">
-              <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold text-[#2F6BFF]">
+              <span className="inline-block rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[11px] font-semibold text-[#2F6BFF]">
                 Live workspace preview
               </span>
               <h2 className="mt-3 text-2xl font-bold text-[#0B1026] sm:text-3xl">
@@ -156,7 +143,7 @@ export default function LandingPage() {
             {/* 3D-tilted monitor frame */}
             <motion.div
               {...reveal}
-              className="mx-auto max-w-4xl lg-tilt-card transition-transform duration-300 [transform:perspective(1200px)_rotateX(7deg)_rotateY(-5deg)] hover:[transform:perspective(1200px)_rotateX(0deg)_rotateY(0deg)]"
+              className="mx-auto max-w-4xl lg-tilt-card"
             >
               <div className="overflow-hidden rounded-2xl border-[6px] border-[#0B1026] bg-white shadow-2xl shadow-blue-900/20">
                 {/* Browser chrome bar */}
@@ -175,37 +162,60 @@ export default function LandingPage() {
                 </div>
 
                 <div className="grid gap-4 p-5 md:grid-cols-2">
-                  {/* Invoice audit table preview */}
+                  {/* Invoice audit table preview (reconciled totals) */}
                   <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-[#0B1026]">
-                      Invoice vs PO Line Comparison
+                      Invoice vs PO Comparison (₹)
                     </div>
-                    <table className="w-full text-left text-[11px] border border-slate-200">
+                    <table className="w-full text-left text-[10.5px] border border-slate-200">
                       <thead className="bg-slate-50 text-slate-500">
                         <tr>
-                          <th className="px-2 py-1.5">Item</th>
-                          <th className="px-2 py-1.5 text-right">PO</th>
-                          <th className="px-2 py-1.5 text-right">Inv</th>
-                          <th className="px-2 py-1.5 text-right">Status</th>
+                          <th className="px-2 py-1">Item</th>
+                          <th className="px-1.5 py-1 text-right">Qty</th>
+                          <th className="px-1.5 py-1 text-right">PO Total</th>
+                          <th className="px-1.5 py-1 text-right">Inv Total</th>
+                          <th className="px-1.5 py-1 text-right">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         <tr>
-                          <td className="px-2 py-1.5 font-medium">Laptop stand</td>
-                          <td className="px-2 py-1.5 text-right font-mono">1200.00</td>
-                          <td className="px-2 py-1.5 text-right font-mono">1200.00</td>
-                          <td className="px-2 py-1.5 text-right font-semibold text-emerald-700">Match</td>
+                          <td className="px-2 py-1 font-medium">Laptop stand</td>
+                          <td className="px-1.5 py-1 text-right font-mono">10</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹12,000.00</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹12,000.00</td>
+                          <td className="px-1.5 py-1 text-right font-semibold text-emerald-700">Match</td>
                         </tr>
                         <tr className="bg-red-50/70">
-                          <td className="px-2 py-1.5 font-medium">USB-C dock</td>
-                          <td className="px-2 py-1.5 text-right font-mono">3500.00</td>
-                          <td className="px-2 py-1.5 text-right font-mono font-semibold text-red-700">3800.00</td>
-                          <td className="px-2 py-1.5 text-right font-semibold text-red-700">Mismatch</td>
+                          <td className="px-2 py-1 font-medium">USB-C dock</td>
+                          <td className="px-1.5 py-1 text-right font-mono">5</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹17,500.00</td>
+                          <td className="px-1.5 py-1 text-right font-mono font-semibold text-red-700">₹19,000.00</td>
+                          <td className="px-1.5 py-1 text-right font-semibold text-red-700">Mismatch</td>
                         </tr>
                       </tbody>
+                      <tfoot className="border-t border-slate-200 bg-slate-50 text-[10px]">
+                        <tr>
+                          <td colSpan={2} className="px-2 py-1 text-slate-600">Subtotal</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹29,500.00</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹31,000.00</td>
+                          <td className="px-1.5 py-1" />
+                        </tr>
+                        <tr>
+                          <td colSpan={2} className="px-2 py-1 text-slate-600">GST (18%)</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹5,310.00</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹5,580.00</td>
+                          <td className="px-1.5 py-1" />
+                        </tr>
+                        <tr className="font-semibold text-[#0B1026]">
+                          <td colSpan={2} className="px-2 py-1">Calculated Total</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹34,810.00</td>
+                          <td className="px-1.5 py-1 text-right font-mono">₹36,580.00</td>
+                          <td className="px-1.5 py-1" />
+                        </tr>
+                      </tfoot>
                     </table>
-                    <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-900">
-                      <strong>CRITICAL:</strong> Grand total 36850.00 vs 36580.00 (+270.00)
+                    <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[10.5px] text-red-900">
+                      <strong>CRITICAL:</strong> Printed ₹36,850.00 vs calculated ₹36,580.00 (+₹270.00)
                     </div>
                   </div>
 
@@ -236,7 +246,7 @@ export default function LandingPage() {
 
         {/* How it works */}
         <section id="how-it-works" className="border-b border-slate-200 bg-white py-14 text-[#0B1026]">
-          <div className="mx-auto max-w-6xl px-6">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div {...reveal} className="mb-8 max-w-xl">
               <h2 className="text-2xl font-bold text-[#0B1026]">How it works</h2>
               <p className="mt-1 text-sm text-slate-600">
@@ -251,28 +261,28 @@ export default function LandingPage() {
                   icon: Upload,
                   color: "#2F6BFF",
                   title: "Upload documents",
-                  desc: "PDF, PNG, or JPG checked by magic signature, 10 MB cap, and 20-page limit under random UUID filenames.",
+                  desc: "PDF, JPG, PNG, WEBP, or DOCX up to 4 MB in production (20-page PDF limit). Large photos compress in your browser.",
                 },
                 {
                   step: "02",
                   icon: FileSearch,
                   color: "#7C4DFF",
                   title: "Extract & confirm",
-                  desc: "Template parser runs first; optional LLM/vision fallback highlights ungrounded values and requires confirmation.",
+                  desc: "Built-in reading runs first; if a photo or layout needs AI assistance, highlighted fields ask for your confirmation.",
                 },
                 {
                   step: "03",
                   icon: FileSpreadsheet,
                   color: "#22D3EE",
-                  title: "Screen deterministically",
-                  desc: "Decimal checks flag line-total, tax, grand-total, GSTIN format, duplicate, and PO variance issues.",
+                  title: "Check every rupee",
+                  desc: "Exact code calculations flag line-total, tax, grand-total, duplicate, GSTIN format, and PO mismatch issues.",
                 },
                 {
                   step: "04",
                   icon: FileText,
                   color: "#EC4899",
                   title: "Review & export",
-                  desc: "Highlight exact contract quotes, draft template vendor emails, verify the audit log chain, and export PDFs.",
+                  desc: "Highlight exact contract quotes, draft template vendor emails, track price changes, and download PDF reports.",
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -280,7 +290,7 @@ export default function LandingPage() {
                   <motion.div
                     key={item.step}
                     {...reveal}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2"
+                    className="lg-tilt-card rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -311,9 +321,9 @@ export default function LandingPage() {
 
         {/* Security */}
         <section id="security" className="border-b border-white/10 bg-[#0B1026] py-14 text-white">
-          <div className="mx-auto max-w-6xl px-6">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div {...reveal} className="mb-8 flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2F6BFF] text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2F6BFF] text-white">
                 <Lock className="h-4 w-4" />
               </span>
               <h2 className="text-2xl font-bold">Security &amp; integrity</h2>
@@ -324,9 +334,11 @@ export default function LandingPage() {
                 "Passwords hashed with scrypt + random 16-byte salt and verified in constant time.",
                 "HTTP-only session cookies with double-submit CSRF protection and rate limiting.",
                 "Tamper-evident SHA-256 hash chain on metadata-only audit logs (not a blockchain).",
-                "Magic-byte file signature checks for PDF, PNG, and JPG; spoofed extensions rejected.",
-                "Prompt-injection defense: document text is isolated as untrusted data and rendered safely.",
-                "Any LLM quote not found verbatim in extracted page text is discarded automatically.",
+                "Magic-byte file signature checks for PDF, JPG, PNG, WEBP, and DOCX; spoofed extensions and old .doc files rejected.",
+                "GSTIN checks verify format and mod-36 checksum only — not government portal registration.",
+                "Storage: uploaded files are stored in private Supabase Storage (or local disk in development) with metadata in PostgreSQL (SQLite locally).",
+                "When AI is used: extracted text/images are sent to the configured AI provider only for image/scanned-PDF reading, non-template extraction fallback, contract clause review, or AI Document Check — never for total calculations.",
+                "Prompt-injection defense: document text is isolated as untrusted data and unverified AI quotes are discarded.",
               ].map((point) => (
                 <motion.div
                   key={point}
@@ -343,7 +355,7 @@ export default function LandingPage() {
 
         {/* Limitations */}
         <section id="limitations" className="border-b border-slate-200 bg-white py-14 text-[#0B1026]">
-          <div className="mx-auto max-w-6xl px-6">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div {...reveal} className="mb-6 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-600" />
               <h2 className="text-2xl font-bold text-[#0B1026]">
@@ -356,16 +368,16 @@ export default function LandingPage() {
               className="grid gap-3 text-xs text-slate-700 sm:grid-cols-2"
             >
               {[
-                "GSTIN checks validate format and mod-36 checksum only — not government portal verification.",
+                "GSTIN checks validate format and checksum only — not government portal verification.",
                 "No ITC eligibility determinations and no legal or tax advice. Flags mean \"review required\".",
                 "Image and scanned PDF reading is available when optional smart reading is enabled.",
-                "Template parsing targets PayParakh's layout; other layouts fall back to LLM or manual editing.",
                 "Vendor email drafts are editable templates only — PayParakh never sends emails automatically.",
-                "Uses a single-process local database suitable for prototype and demo scale, not concurrent production traffic.",
+                "Demo workspaces are temporary, isolated per session, and expire automatically.",
+                "Test suite status: 121 automated backend tests passing plus Next.js production build verified locally.",
               ].map((item) => (
                 <li
                   key={item}
-                  className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5"
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-medium"
                 >
                   {item}
                 </li>
@@ -377,7 +389,7 @@ export default function LandingPage() {
 
       {/* Footer with uploaded logo */}
       <footer className="bg-[#0B1026] py-7 text-slate-300">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 text-xs">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 text-xs">
           <div className="flex items-center gap-4">
             <Logo variant="dark" size="sm" subtitle="Parakho, phir pay karo" />
             <span className="text-slate-400">

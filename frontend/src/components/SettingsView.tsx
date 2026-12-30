@@ -101,8 +101,17 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
 
   if (isLoading) {
     return (
-      <div className="rounded border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        Loading organisation settings…
+      <div className="space-y-4" aria-label="Loading organisation settings">
+        {[0, 1].map((i) => (
+          <div key={i} className="rounded border border-slate-200 bg-white space-y-3 p-5">
+            <div className="h-5 w-44 animate-pulse rounded bg-slate-200" />
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((j) => (
+                <div key={j} className="h-10 animate-pulse rounded bg-slate-100" />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -203,7 +212,7 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
 
           {/* Members table */}
           <div className="overflow-hidden rounded border border-slate-200 bg-white">
-            <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-700">
+            <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
               Members ({settings.members.length})
             </div>
             <div className="overflow-x-auto">
@@ -239,15 +248,17 @@ export default function SettingsView({ onDataDeleted }: SettingsViewProps) {
           </div>
 
           {/* Danger Zone: Delete all my data (admin only) */}
-          <div className="rounded border border-red-200 bg-red-50/50 p-5 space-y-3">
+          <div className="rounded border border-red-200 bg-red-50/60 p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-red-900">
                   Delete all my data
                 </h2>
                 <p className="text-xs text-red-800/80">
-                  Permanently removes all documents, stored files, extracted text, and prior
-                  audit log entries for <strong>{settings.organization_name}</strong>. Admin only (enforced on server).
+                  Permanently removes all documents, stored files, and extracted text for{" "}
+                  <strong>{settings.organization_name}</strong>. Audit log history is{" "}
+                  <strong>kept intact</strong> and a deletion event is appended to the chain.
+                  Admin only (enforced on server).
                 </p>
               </div>
               {settings.role === "admin" ? (

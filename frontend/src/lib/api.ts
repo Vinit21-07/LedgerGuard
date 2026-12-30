@@ -28,6 +28,8 @@ export interface DocumentSummary {
   page_count: number;
   sha256_hash: string;
   status: string;
+  doc_type?: "po" | "invoice" | "contract" | "unknown" | null;
+  paired_po_document_id?: string | null;
   created_at: string;
 }
 
@@ -216,6 +218,7 @@ export interface LineItem {
   quantity: string;
   unit_price: string;
   line_total: string;
+  gst_rate?: string | null;
   page?: number | null;
   source_text?: string | null;
 }
@@ -320,6 +323,8 @@ export interface AuditRunResponse {
   po_data: ExtractedDocumentData;
   invoice_data: ExtractedDocumentData;
   comparison?: AuditComparison | null;
+  paired_po_filename?: string | null;
+  paired_po_number?: string | null;
 }
 
 export interface DemoPairResponse {
@@ -361,6 +366,7 @@ export async function runAuditCheck(payload: {
   invoice_data: ExtractedDocumentData;
   approved_fuzzy_matches?: Record<string, string>;
   log_event?: boolean;
+  is_correction?: boolean;
 }): Promise<AuditRunResponse> {
   const res = await apiFetch(`${API_BASE_URL}/api/audit/run`, {
     method: "POST",
@@ -402,7 +408,7 @@ export interface ContractFinding {
   severity: Severity;
   explanation: string;
   lawyer_question: string;
-  source: "rule" | "llm";
+  source: "rule" | "llm" | "rule+llm";
   status: FindingStatus;
   checklist_ref_id?: string | null;
   checklist_ref_title?: string | null;
@@ -504,23 +510,30 @@ export async function fetchAuditLog(): Promise<AuditEventRecord[]> {
   return (await res.json()) as AuditEventRecord[];
 }
 
-export async function logAuditEvent(payload: {
-  event_type: AuditEventType;
-  subject: string;
-  summary: string;
-}): Promise<AuditEventRecord> {
-  const res = await apiFetch(`${API_BASE_URL}/api/audit-log`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function recordContractDecision(
+  documentId: string,
+  payload: {
+    decision: "accepted" | "dismissed";
+    clause_type: string;
+    title: string;
+    page?: number | null;
+  }
+): Promise<void> {
+  const res = await apiFetch(
+    `${API_BASE_URL}/api/contracts/${encodeURIComponent(documentId)}/decision`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
   if (!res.ok) {
     throw new Error(await parseError(res));
   }
-  return (await res.json()) as AuditEventRecord;
 }
 
 export interface ReportFindingPayload {
+  document_name?: string;
   title: string;
   category: string;
   severity: string;
@@ -529,12 +542,15 @@ export interface ReportFindingPayload {
   difference?: string | null;
   page?: number | null;
   source_text?: string | null;
+  explanation?: string | null;
   decision?: string;
 }
 
 export async function exportReportPdf(payload: {
   report_title: string;
   document_names: string[];
+  document_ids?: string[];
+  use_server_data?: boolean;
   findings: ReportFindingPayload[];
   is_demo_data?: boolean;
 }): Promise<Blob> {
@@ -756,4 +772,63 @@ export async function fetchVendors(): Promise<VendorSummary[]> {
     throw new Error(await parseError(res));
   }
   return (await res.json()) as VendorSummary[];
+}
+
+export type StoredDocType = "po" | "invoice" | "contract" | "unknown";
+
+export async function updateDocumentMeta(
+  documentId: string,
+  payload: {
+    doc_type?: StoredDocType;
+    paired_po_document_id?: string | null;
+  }
+): Promise<DocumentDetail> {
+  const res = await apiFetch(
+    `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseError(res));
+  }
+  return (await res.json()) as DocumentDetail;
+}
+
+export interface PoCandidate {
+  id: string;
+  original_filename: string;
+  doc_number: string | null;
+  supplier_gstin: string | null;
+}
+
+export interface InvoiceMatchEntry {
+  invoice_document_id: string;
+  invoice_filename: string;
+  invoice_number: string | null;
+  supplier_gstin: string | null;
+  po_reference: string | null;
+  status: "matched" | "ambiguous" | "unmatched";
+  match_reason: string;
+  paired_po_document_id: string | null;
+  paired_po_filename: string | null;
+  paired_po_number: string | null;
+  candidates: PoCandidate[];
+}
+
+export interface AuditMatchesResponse {
+  pos: PoCandidate[];
+  invoices: InvoiceMatchEntry[];
+}
+
+export async function fetchAuditMatches(): Promise<AuditMatchesResponse> {
+  const res = await apiFetch(`${API_BASE_URL}/api/audit/matches`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(await parseError(res));
+  }
+  return (await res.json()) as AuditMatchesResponse;
 }

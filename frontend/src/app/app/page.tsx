@@ -19,6 +19,7 @@ import TopBar from "@/components/TopBar";
 import VendorsView from "@/components/VendorsView";
 import {
   AuditEventRecord,
+  authDemo,
   authLogout,
   authMe,
   AuthUser,
@@ -28,6 +29,7 @@ import {
   exportReportPdf,
   extractDocumentFields,
   fetchAuditLog,
+  fetchAuditMatches,
   fetchHealth,
   getDocument,
   HealthResponse,
@@ -35,7 +37,9 @@ import {
   loadDemoDataBundle,
   reviewContractDocument,
   runAuditCheck,
+  StoredDocType,
   triggerBlobDownload,
+  updateDocumentMeta,
   uploadDocument,
 } from "@/lib/api";
 
@@ -139,66 +143,62 @@ export default function HomePage() {
       let holdDiffPaise = BigInt(0);
       let hasHoldDiff = false;
 
-      const poDocs = docs.filter((d) => {
-        const lower = d.original_filename.toLowerCase();
-        return lower.includes("po_") || lower.includes("purchase");
-      });
-      const invoiceDocs = docs.filter((d) => {
-        const lower = d.original_filename.toLowerCase();
-        return lower.includes("inv_") || lower.includes("invoice");
-      });
-      const contractDocs = docs.filter((d) => {
-        const lower = d.original_filename.toLowerCase();
-        return lower.includes("agreement") || lower.includes("contract");
-      });
+      const contractDocs = docs.filter((d) => d.doc_type === "contract");
+      const matchesResp = await fetchAuditMatches();
 
-      if (poDocs.length > 0 && invoiceDocs.length > 0) {
-        const poDoc = poDocs[0];
-        const poData = await extractDocumentFields(poDoc.id);
-        for (const invDoc of invoiceDocs) {
-          const invData = await extractDocumentFields(invDoc.id);
-          const audit = await runAuditCheck({
-            po_document_id: poDoc.id,
-            invoice_document_id: invDoc.id,
-            po_data: poData,
-            invoice_data: invData,
-            log_event: false,
-          });
-          const shouldHold = audit.findings.some(
-            (f) => f.severity === "critical" || f.severity === "high"
+      for (const match of matchesResp.invoices) {
+        if (match.status !== "matched" || !match.paired_po_document_id) {
+          // Zero or multiple POs match: never guess poDocs[0].
+          continue;
+        }
+        const [poData, invData] = await Promise.all([
+          extractDocumentFields(match.paired_po_document_id),
+          extractDocumentFields(match.invoice_document_id),
+        ]);
+        const audit = await runAuditCheck({
+          po_document_id: match.paired_po_document_id,
+          invoice_document_id: match.invoice_document_id,
+          po_data: poData,
+          invoice_data: invData,
+          log_event: false,
+        });
+        const pairedPoLabel =
+          audit.paired_po_filename || match.paired_po_filename || "PO";
+        const shouldHold = audit.findings.some(
+          (f) => f.severity === "critical" || f.severity === "high"
+        );
+        if (shouldHold) {
+          invoicesToHold += 1;
+          const parsedDiff = parseDecimalToPaise(
+            audit.comparison?.totals.grand_total_diff
           );
-          if (shouldHold) {
-            invoicesToHold += 1;
-            const parsedDiff = parseDecimalToPaise(
-              audit.comparison?.totals.grand_total_diff
-            );
-            if (parsedDiff !== null) {
-              holdDiffPaise += parsedDiff;
-              hasHoldDiff = true;
-            }
+          if (parsedDiff !== null) {
+            holdDiffPaise += parsedDiff;
+            hasHoldDiff = true;
           }
-          for (const f of audit.findings) {
-            if (f.severity !== "info") {
-              invoiceDiscrepancies += 1;
-            }
-            derivedRows.push({
-              id: `inv-${invDoc.id}-${f.code}-${derivedRows.length}`,
-              documentId: invDoc.id,
-              documentName: invDoc.original_filename,
-              category: "Invoice Audit",
-              title: f.title,
-              severity: f.severity,
-              detail: [
-                f.expected_value ? `Expected: ${f.expected_value}` : null,
-                f.observed_value ? `Observed: ${f.observed_value}` : null,
-                f.difference ? `Diff: ${f.difference}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-              page: f.page,
-              status: "open",
-            });
+        }
+        for (const f of audit.findings) {
+          if (f.severity !== "info") {
+            invoiceDiscrepancies += 1;
           }
+          derivedRows.push({
+            id: `inv-${match.invoice_document_id}-${f.code}-${derivedRows.length}`,
+            documentId: match.invoice_document_id,
+            documentName: match.invoice_filename,
+            category: "Invoice Audit",
+            title: f.title,
+            severity: f.severity,
+            detail: [
+              `PO: ${pairedPoLabel}`,
+              f.expected_value ? `Expected: ${f.expected_value}` : null,
+              f.observed_value ? `Observed: ${f.observed_value}` : null,
+              f.difference ? `Diff: ${f.difference}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            page: f.page,
+            status: "open",
+          });
         }
       }
 
@@ -280,8 +280,26 @@ export default function HomePage() {
   }, [computeMetricsFromDb, refreshAuditLog]);
 
   useEffect(() => {
+    const wantsDemo =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("demo") === "1";
+
     void authMe()
-      .then((user) => setAuthUser(user))
+      .then((user) => {
+        if (user) {
+          setAuthUser(user);
+          return;
+        }
+        if (wantsDemo) {
+          return authDemo().then((demoUser) => {
+            setAuthUser(demoUser);
+            if (typeof window !== "undefined") {
+              window.history.replaceState({}, "", "/app");
+            }
+          });
+        }
+        setAuthUser(null);
+      })
       .catch(() => setAuthUser(null))
       .finally(() => setIsCheckingAuth(false));
   }, []);
@@ -325,17 +343,9 @@ export default function HomePage() {
       const blob = await exportReportPdf({
         report_title: "PayParakh — Consolidated Review Report",
         document_names: documents.map((d) => d.original_filename),
-        findings: reportRows.map((r) => ({
-          title: r.title,
-          category: r.category,
-          severity: r.severity,
-          expected_value: null,
-          observed_value: null,
-          difference: null,
-          page: r.page,
-          source_text: r.detail,
-          decision: r.status,
-        })),
+        document_ids: documents.map((d) => d.id),
+        use_server_data: true,
+        findings: [],
         is_demo_data: documents.some((d) =>
           d.original_filename.toUpperCase().includes("SYNTHETIC")
         ),
@@ -535,6 +545,17 @@ export default function HomePage() {
                 setDeleteTarget(doc);
               }}
               onRetryLoad={() => void refreshAll()}
+              onUpdateDocumentType={(id, docType: StoredDocType) => {
+                void updateDocumentMeta(id, { doc_type: docType })
+                  .then(() => refreshAll())
+                  .catch((err) =>
+                    setDocsError(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to update document type."
+                    )
+                  );
+              }}
             />
           )}
 

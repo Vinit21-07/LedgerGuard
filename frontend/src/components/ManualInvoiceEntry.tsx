@@ -29,6 +29,7 @@ interface ManualLine {
   description: string;
   quantity: string;
   unit_price: string;
+  gst_rate: string;
 }
 
 export default function ManualInvoiceEntry({
@@ -47,8 +48,9 @@ export default function ManualInvoiceEntry({
   const [invoiceDate, setInvoiceDate] = useState("");
   const [placeOfSupply, setPlaceOfSupply] = useState("27 - Maharashtra");
   const [gstRate, setGstRate] = useState("18");
+  const [useLineGstRates, setUseLineGstRates] = useState(false);
   const [lines, setLines] = useState<ManualLine[]>([
-    { description: "", quantity: "1", unit_price: "0.00" },
+    { description: "", quantity: "1", unit_price: "0.00", gst_rate: "" },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export default function ManualInvoiceEntry({
       quantity: l.quantity,
       unit_price: l.unit_price,
       line_total: "0.00",
+      gst_rate: useLineGstRates && l.gst_rate.trim() ? l.gst_rate.trim() : null,
       page: null,
       source_text: null,
     })),
@@ -92,7 +95,7 @@ export default function ManualInvoiceEntry({
   const addLine = () => {
     setLines((prev) => [
       ...prev,
-      { description: "", quantity: "1", unit_price: "0.00" },
+      { description: "", quantity: "1", unit_price: "0.00", gst_rate: "" },
     ]);
   };
 
@@ -138,6 +141,7 @@ export default function ManualInvoiceEntry({
           quantity: l.quantity.trim(),
           unit_price: l.unit_price.trim(),
           line_total: preview.lines[idx]?.calculatedLineTotal ?? "0.00",
+          gst_rate: useLineGstRates && l.gst_rate.trim() ? l.gst_rate.trim() : null,
           page: null,
           source_text: null,
         })),
@@ -177,7 +181,7 @@ export default function ManualInvoiceEntry({
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
+      className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -296,16 +300,27 @@ export default function ManualInvoiceEntry({
 
       {/* Line items */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-700">Line items</span>
-          <button
-            type="button"
-            onClick={addLine}
-            className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
-          >
-            <Plus className="h-3 w-3" />
-            Add item
-          </button>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+              <input
+                type="checkbox"
+                checked={useLineGstRates}
+                onChange={(e) => setUseLineGstRates(e.target.checked)}
+                className="h-3.5 w-3.5 accent-indigo-700"
+              />
+              <span>Different GST rates</span>
+            </label>
+            <button
+              type="button"
+              onClick={addLine}
+              className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              <Plus className="h-3 w-3" />
+              Add item
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -315,6 +330,9 @@ export default function ManualInvoiceEntry({
                 <th className="px-2.5 py-2 min-w-[160px]">Description</th>
                 <th className="px-2.5 py-2 w-24">Quantity</th>
                 <th className="px-2.5 py-2 w-28">Unit price</th>
+                {useLineGstRates && (
+                  <th className="px-2.5 py-2 w-20">GST %</th>
+                )}
                 <th className="px-2.5 py-2 text-right w-28">Line total</th>
                 <th className="px-2.5 py-2 w-10" aria-label="Remove" />
               </tr>
@@ -369,6 +387,18 @@ export default function ManualInvoiceEntry({
                         </span>
                       )}
                     </td>
+                    {useLineGstRates && (
+                      <td className="p-1.5 align-top">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={line.gst_rate}
+                          onChange={(e) => updateLine(idx, "gst_rate", e.target.value)}
+                          placeholder={gstRate || "0"}
+                          className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs font-mono"
+                        />
+                      </td>
+                    )}
                     <td className="px-2.5 py-2 text-right align-top font-mono font-medium text-slate-900">
                       {prev?.calculatedLineTotal
                         ? formatINR(prev.calculatedLineTotal)

@@ -15,11 +15,13 @@ import {
   exportReportPdf,
   extractDocumentFields,
   ExtractedDocumentData,
+  fetchAuditMatches,
+  InvoiceMatchEntry,
   LineItem,
-  logAuditEvent,
   runAuditCheck,
   Severity,
   triggerBlobDownload,
+  updateDocumentMeta,
 } from "@/lib/api";
 
 interface AuditPanelProps {
@@ -49,6 +51,11 @@ function FieldEditor({
   onChange: (next: ExtractedDocumentData) => void;
 }) {
   const preview = computeDocumentPreview(data, printedData);
+  const hasParsedLineRates = data.line_items.some(
+    (item) => item.gst_rate !== null && item.gst_rate !== undefined && item.gst_rate !== ""
+  );
+  const [showLineGstRates, setShowLineGstRates] = useState(hasParsedLineRates);
+  const showGstCol = showLineGstRates || hasParsedLineRates;
 
   const setGstRate = (value: string) => {
     onChange({ ...data, gst_rate: value === "" ? null : value });
@@ -56,11 +63,13 @@ function FieldEditor({
 
   const setItemField = (
     idx: number,
-    key: "description" | "quantity" | "unit_price",
+    key: "description" | "quantity" | "unit_price" | "gst_rate",
     value: string
   ) => {
     const nextItems = data.line_items.map((item, i) =>
-      i === idx ? { ...item, [key]: value } : item
+      i === idx
+        ? { ...item, [key]: key === "gst_rate" && value === "" ? null : value }
+        : item
     );
     onChange({ ...data, line_items: nextItems });
   };
@@ -162,17 +171,28 @@ function FieldEditor({
 
       {/* Editable Line Items (description, quantity, unit price only) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-slate-700">
             Line Items (edit description, quantity &amp; unit price)
           </span>
-          <button
-            type="button"
-            onClick={addLineItem}
-            className="rounded border border-indigo-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
-          >
-            + Add item
-          </button>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+              <input
+                type="checkbox"
+                checked={showGstCol}
+                onChange={(e) => setShowLineGstRates(e.target.checked)}
+                className="h-3.5 w-3.5 accent-indigo-700"
+              />
+              <span>Different GST rates</span>
+            </label>
+            <button
+              type="button"
+              onClick={addLineItem}
+              className="rounded border border-indigo-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              + Add item
+            </button>
+          </div>
         </div>
         <div className="overflow-x-auto rounded border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
@@ -181,6 +201,7 @@ function FieldEditor({
                 <th className="px-2 py-1.5 min-w-[140px]">Description</th>
                 <th className="px-2 py-1.5 w-20">Qty</th>
                 <th className="px-2 py-1.5 w-24">Unit Price</th>
+                {showGstCol && <th className="px-2 py-1.5 w-20">GST %</th>}
                 <th className="px-2 py-1.5 text-right w-28">Calculated</th>
                 <th className="px-2 py-1.5 text-right w-28">Printed on document</th>
                 <th className="px-2 py-1.5 w-10" aria-label="Remove" />
@@ -238,6 +259,18 @@ function FieldEditor({
                         </span>
                       )}
                     </td>
+                    {showGstCol && (
+                      <td className="p-1 align-top">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.gst_rate ?? ""}
+                          onChange={(e) => setItemField(idx, "gst_rate", e.target.value)}
+                          placeholder={data.gst_rate ?? "0"}
+                          className="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-xs font-mono"
+                        />
+                      </td>
+                    )}
                     <td
                       className={`px-2 py-1.5 text-right align-top font-mono ${
                         linePrev?.differs
@@ -361,15 +394,14 @@ export default function AuditPanel({
   const [approvedMatches, setApprovedMatches] = useState<Record<string, string>>({});
   const [explanationLang, setExplanationLang] = useState<ExplanationLang>("en");
   const [showManualEntry, setShowManualEntry] = useState(false);
+  const [unpairedInvoices, setUnpairedInvoices] = useState<InvoiceMatchEntry[]>([]);
 
-  const poDocs = documents.filter((d) => {
-    const lower = d.original_filename.toLowerCase();
-    return lower.includes("po_") || lower.includes("purchase");
-  });
-  const invoiceDocs = documents.filter((d) => {
-    const lower = d.original_filename.toLowerCase();
-    return lower.includes("inv_") || lower.includes("invoice");
-  });
+  const poDocs = documents.filter((d) =>
+    d.doc_type ? d.doc_type === "po" : false
+  );
+  const invoiceDocs = documents.filter((d) =>
+    d.doc_type ? d.doc_type === "invoice" : false
+  );
 
   const loadSavedPair = useCallback(async (selectedPoId: string, selectedInvId: string) => {
     setError(null);
@@ -406,12 +438,29 @@ export default function AuditPanel({
     }
   }, [documents]);
 
-  // Automatically load the latest saved PO + Invoice pair on open.
+  // Automatically load the first cleanly matched PO + Invoice pair; never guess ambiguous ones.
   useEffect(() => {
-    if (!audit && !isLoading && poDocs.length > 0 && invoiceDocs.length > 0) {
-      void loadSavedPair(poDocs[0].id, invoiceDocs[0].id);
-    }
-  }, [audit, isLoading, poDocs, invoiceDocs, loadSavedPair]);
+    if (audit || isLoading || documents.length === 0) return;
+    let cancelled = false;
+    void fetchAuditMatches()
+      .then((res) => {
+        if (cancelled) return;
+        setUnpairedInvoices(res.invoices.filter((m) => m.status !== "matched"));
+        const firstMatched = res.invoices.find(
+          (m) => m.status === "matched" && m.paired_po_document_id
+        );
+        if (firstMatched && firstMatched.paired_po_document_id) {
+          void loadSavedPair(
+            firstMatched.paired_po_document_id,
+            firstMatched.invoice_document_id
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [audit, isLoading, documents.length, loadSavedPair]);
 
   const handleLoadDemo = async () => {
     setError(null);
@@ -450,13 +499,9 @@ export default function AuditPanel({
         po_data: poData,
         invoice_data: invData,
         approved_fuzzy_matches: approvedMatches,
+        is_correction: true,
       });
       setAudit(res);
-      void logAuditEvent({
-        event_type: "correction",
-        subject: invData.doc_number || "Invoice vs PO",
-        summary: `Re-ran invoice vs PO audit after field correction (${res.summary.issues_count ?? res.summary.total_findings} findings)`,
-      }).catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to re-run audit checks.");
     } finally {
@@ -508,23 +553,30 @@ export default function AuditPanel({
     setError(null);
     setIsExporting(true);
     try {
+      const hasStoredDocs = Boolean(poDocId && invDocId);
       const blob = await exportReportPdf({
         report_title: "PayParakh — Invoice vs PO Audit Report",
         document_names: [
           poData?.doc_number ? `PO ${poData.doc_number}` : "Purchase Order",
           invData?.doc_number ? `Invoice ${invData.doc_number}` : "Invoice",
         ],
-        findings: audit.findings.map((f) => ({
-          title: f.title,
-          category: "Invoice Audit",
-          severity: f.severity,
-          expected_value: f.expected_value,
-          observed_value: f.observed_value,
-          difference: f.difference,
-          page: f.page,
-          source_text: f.source_text,
-          decision: "open",
-        })),
+        document_ids: hasStoredDocs ? [poDocId as string, invDocId as string] : [],
+        use_server_data: hasStoredDocs,
+        findings: hasStoredDocs
+          ? []
+          : audit.findings.map((f) => ({
+              document_name: invData?.doc_number || "Manual entry",
+              title: f.title,
+              category: "Invoice Audit",
+              severity: f.severity,
+              expected_value: f.expected_value,
+              observed_value: f.observed_value,
+              difference: f.difference,
+              page: f.page,
+              source_text: f.source_text,
+              explanation: f.note,
+              decision: "open",
+            })),
         is_demo_data: label === "SYNTHETIC",
       });
       triggerBlobDownload(blob, "payparakh-invoice-audit-report.pdf");
@@ -537,7 +589,7 @@ export default function AuditPanel({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -631,6 +683,68 @@ export default function AuditPanel({
             setShowManualEntry(false);
           }}
         />
+      )}
+
+      {unpairedInvoices.length > 0 && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 space-y-2">
+          <div className="font-semibold">
+            Choose a Purchase Order for unmatched or ambiguous invoices:
+          </div>
+          {unpairedInvoices.map((entry) => (
+            <div
+              key={entry.invoice_document_id}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>
+                <strong>{entry.invoice_filename}</strong>{" "}
+                <span className="text-amber-800">
+                  ({entry.status === "ambiguous" ? "multiple POs match" : "no matching PO"})
+                </span>
+              </span>
+              <select
+                defaultValue=""
+                aria-label={`Select PO for ${entry.invoice_filename}`}
+                onChange={(e) => {
+                  const chosenPoId = e.target.value;
+                  if (!chosenPoId) return;
+                  void updateDocumentMeta(entry.invoice_document_id, {
+                    paired_po_document_id: chosenPoId,
+                  })
+                    .then(() => {
+                      setUnpairedInvoices((prev) =>
+                        prev.filter(
+                          (x) => x.invoice_document_id !== entry.invoice_document_id
+                        )
+                      );
+                      void loadSavedPair(chosenPoId, entry.invoice_document_id);
+                      onDocumentsChanged?.();
+                    })
+                    .catch((err) =>
+                      setError(
+                        err instanceof Error ? err.message : "Failed to save PO choice."
+                      )
+                    );
+                }}
+                className="rounded border border-amber-400 bg-white px-2 py-1 text-xs text-slate-900"
+              >
+                <option value="">Choose PO…</option>
+                {entry.candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.original_filename}
+                    {c.doc_number ? ` (${c.doc_number})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {audit?.paired_po_filename && (
+        <div className="text-xs text-slate-600">
+          Paired PO: <strong className="text-slate-900">{audit.paired_po_filename}</strong>
+          {audit.paired_po_number ? ` (${audit.paired_po_number})` : ""}
+        </div>
       )}
 
       {poDocs.length > 0 && invoiceDocs.length > 0 && (

@@ -237,7 +237,7 @@ export default function OverviewView({
             style={{
               background: "linear-gradient(90deg, #2F6BFF 0%, #7C4DFF 100%)",
             }}
-            className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             <span>{isLoadingDemo ? "Loading…" : "Load demo data"}</span>
@@ -246,7 +246,7 @@ export default function OverviewView({
             type="button"
             onClick={onRetry}
             disabled={isLoading || isLoadingStats}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Refresh</span>
@@ -282,10 +282,10 @@ export default function OverviewView({
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.target)}
-              className="lg-glass-card lg-tilt-card group rounded-xl px-4 py-3.5 text-left transition-transform duration-200 hover:-translate-y-0.5 hover:[transform:perspective(700px)_rotateX(3deg)_rotateY(-2deg)]"
+              className="lg-glass-card lg-tilt-card group rounded-xl px-4 py-4 text-left"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                   {kpi.label}
                 </div>
                 <span
@@ -295,7 +295,7 @@ export default function OverviewView({
                   <Icon className="h-4 w-4" strokeWidth={2} />
                 </span>
               </div>
-              <div className="mt-1.5 text-2xl sm:text-3xl font-semibold tabular-nums text-[#0B1026]">
+              <div className="mt-2 text-2xl sm:text-3xl font-bold tabular-nums text-[#0B1026]">
                 {isLoading || isLoadingStats ? (
                   <span
                     aria-label="Loading metric"
@@ -317,7 +317,7 @@ export default function OverviewView({
 
       {/* First-run checklist & downloadable synthetic sample files */}
       <div className="grid gap-3.5 lg:grid-cols-12">
-        <div className="lg-glass-card rounded-xl px-4 py-3 lg:col-span-7">
+        <div className="lg-glass-card rounded-xl px-4 py-3.5 lg:col-span-7">
           <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
             First-run checklist
           </div>
@@ -371,7 +371,7 @@ export default function OverviewView({
           </div>
         </div>
 
-        <div className="lg-glass-card rounded-xl px-4 py-3 lg:col-span-5">
+        <div className="lg-glass-card rounded-xl px-4 py-3.5 lg:col-span-5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
               Synthetic sample files
@@ -404,7 +404,7 @@ export default function OverviewView({
 
       {/* Welcome screen for new users with 2 clear choices */}
       {!isLoading && documents.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+        <div className="lg-glass-card rounded-xl p-6 sm:p-8 space-y-6">
           <div className="text-center max-w-lg mx-auto">
             <h2 className="text-lg sm:text-xl font-bold text-[#0B1026]">
               Welcome to PayParakh
@@ -418,9 +418,14 @@ export default function OverviewView({
             <button
               type="button"
               onClick={() => onNavigate("new-check")}
-              className="group flex flex-col items-start rounded-xl border-2 border-slate-200 bg-slate-50/70 p-5 text-left transition-all hover:border-indigo-500 hover:bg-indigo-50/60"
+              className="lg-tilt-card group flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-[#2F6BFF]"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-700 text-white shadow-sm">
+              <span
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white shadow-sm"
+                style={{
+                  background: "linear-gradient(135deg, #2F6BFF 0%, #7C4DFF 100%)",
+                }}
+              >
                 <FileSpreadsheet className="h-5 w-5" />
               </span>
               <span className="mt-3 text-base font-semibold text-[#0B1026]">
@@ -434,9 +439,9 @@ export default function OverviewView({
             <button
               type="button"
               onClick={() => onNavigate("contract-review")}
-              className="group flex flex-col items-start rounded-xl border-2 border-slate-200 bg-slate-50/70 p-5 text-left transition-all hover:border-violet-500 hover:bg-violet-50/60"
+              className="lg-tilt-card group flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-[#2F6BFF]"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-700 text-white shadow-sm">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0B1026] text-[#22D3EE] shadow-sm">
                 <FileText className="h-5 w-5" />
               </span>
               <span className="mt-3 text-base font-semibold text-[#0B1026]">
@@ -448,7 +453,7 @@ export default function OverviewView({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onLoadDemoData}
@@ -456,14 +461,14 @@ export default function OverviewView({
               style={{
                 background: "linear-gradient(90deg, #2F6BFF 0%, #7C4DFF 100%)",
               }}
-              className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
+              className="rounded-md px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-50"
             >
               {isLoadingDemo ? "Loading…" : "Try with demo data"}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("documents")}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Go to Documents
             </button>

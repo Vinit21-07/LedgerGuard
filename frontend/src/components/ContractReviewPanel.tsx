@@ -11,7 +11,7 @@ import {
   DocumentSummary,
   exportReportPdf,
   FindingStatus,
-  logAuditEvent,
+  recordContractDecision,
   reviewContractDocument,
   Severity,
   triggerBlobDownload,
@@ -183,11 +183,12 @@ export default function ContractReviewPanel({
       prev.map((f) => (f.id === id ? { ...f, status } : f))
     );
     const target = findings.find((f) => f.id === id);
-    if (target && (status === "accepted" || status === "dismissed")) {
-      void logAuditEvent({
-        event_type: status === "accepted" ? "accept" : "dismiss",
-        subject: review?.filename || "Contract Review",
-        summary: `Marked ${target.clause_type} finding "${target.title}" (page ${target.page}) as ${status}`,
+    if (review && target && (status === "accepted" || status === "dismissed")) {
+      void recordContractDecision(review.document_id, {
+        decision: status,
+        clause_type: target.clause_type,
+        title: target.title,
+        page: target.page,
       }).catch(() => {});
     }
   };
@@ -200,17 +201,9 @@ export default function ContractReviewPanel({
       const blob = await exportReportPdf({
         report_title: "PayParakh — Contract Review Report",
         document_names: [review.filename],
-        findings: findings.map((f) => ({
-          title: f.title,
-          category: `Contract (${CLAUSE_LABEL[f.clause_type] ?? f.clause_type})`,
-          severity: f.severity,
-          expected_value: "Review required",
-          observed_value: f.explanation,
-          difference: null,
-          page: f.page,
-          source_text: f.exact_quote,
-          decision: f.status,
-        })),
+        document_ids: [review.document_id],
+        use_server_data: true,
+        findings: [],
         is_demo_data: review.label === "SYNTHETIC",
       });
       triggerBlobDownload(blob, "payparakh-contract-review-report.pdf");
@@ -241,7 +234,7 @@ export default function ContractReviewPanel({
   );
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">

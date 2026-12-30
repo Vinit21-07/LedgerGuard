@@ -234,10 +234,38 @@ export function computeDocumentPreview(
   const posState = extractStateCode(doc.place_of_supply);
   const isIntraState = Boolean(supplierState && posState && supplierState === posState);
 
-  const totalTaxPaise =
-    gstRate !== null
-      ? divByIntRoundHalfUp2(multiplyScaled(subtotalScaled, gstRate), BigInt(100))
-      : BigInt(0);
+  const hasPerLineRates = doc.line_items.some(
+    (item) => item.gst_rate !== null && item.gst_rate !== undefined && item.gst_rate !== ""
+  );
+  let totalTaxPaise = BigInt(0);
+  if (hasPerLineRates) {
+    let exactTax: ScaledDecimal = { value: BigInt(0), scale: 2 };
+    let allKnown = true;
+    for (const item of doc.line_items) {
+      const qty = parseScaled(String(item.quantity));
+      const price = parseScaled(String(item.unit_price));
+      const lineRateRaw =
+        item.gst_rate !== null && item.gst_rate !== undefined && item.gst_rate !== ""
+          ? item.gst_rate
+          : doc.gst_rate;
+      const lineRate = parseScaled(lineRateRaw);
+      if (!qty || !price || !lineRate) {
+        allKnown = false;
+        break;
+      }
+      const lineAmt = multiplyScaled(qty, price);
+      const lineTax = multiplyScaled(lineAmt, lineRate);
+      exactTax = addScaled(exactTax, lineTax);
+    }
+    if (allKnown) {
+      totalTaxPaise = divByIntRoundHalfUp2(exactTax, BigInt(100));
+    }
+  } else if (gstRate !== null) {
+    totalTaxPaise = divByIntRoundHalfUp2(
+      multiplyScaled(subtotalScaled, gstRate),
+      BigInt(100)
+    );
+  }
 
   let cgstPaise = BigInt(0);
   let sgstPaise = BigInt(0);

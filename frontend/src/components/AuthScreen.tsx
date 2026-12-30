@@ -149,7 +149,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   return (
     <div className="grid min-h-screen bg-[#f5f7fc] lg:grid-cols-12">
       {/* Left: Form */}
-      <div className="flex flex-col items-center justify-center px-6 py-8 lg:col-span-6">
+      <div className="flex flex-col items-center justify-center px-4 sm:px-6 py-8 lg:col-span-6">
         <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <Link href="/" className="inline-flex items-center">
@@ -341,7 +341,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             onClick={() => void handleDemo()}
             className="w-full rounded-md border border-slate-300 bg-slate-50 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
           >
-            Continue with Demo Account (works offline)
+            Continue with Demo Account
           </button>
 
           <p className="mt-4 text-center text-[11px] text-slate-500">
@@ -353,8 +353,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       {/* Right: Dark Navy 3D Split Panel */}
       <div className="relative hidden flex-col justify-between bg-[#0B1026] p-8 text-white lg:col-span-6 lg:flex">
         <div>
-          <span className="inline-flex rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-[#22D3EE]">
-            Deterministic Invoice &amp; Contract Screening
+          <span className="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold text-[#22D3EE]">
+            Invoice &amp; Contract Screening
           </span>
           <h2 className="mt-4 max-w-md text-2xl font-semibold leading-snug">
             Spot billing errors and risky contract clauses before you pay or sign.

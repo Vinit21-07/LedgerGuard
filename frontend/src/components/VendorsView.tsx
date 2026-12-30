@@ -57,10 +57,10 @@ export default function VendorsView({ onOpenDocument }: VendorsViewProps) {
         </button>
       </div>
 
-      {totalAlerts > 0 && (
+      {totalAlerts > 0 && !error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
         >
           <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <div>
@@ -72,23 +72,10 @@ export default function VendorsView({ onOpenDocument }: VendorsViewProps) {
         </div>
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-        >
-          <strong>Failed to load vendors: </strong>
-          {error}
-        </div>
-      )}
-
       {isLoading ? (
         <div className="space-y-3" aria-label="Loading vendors">
           {[0, 1].map((i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
-            >
+            <div key={i} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
               <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[0, 1, 2, 3].map((j) => (
@@ -98,10 +85,18 @@ export default function VendorsView({ onOpenDocument }: VendorsViewProps) {
             </div>
           ))}
         </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          <strong>Failed to load vendors: </strong>
+          {error}
+        </div>
       ) : vendors.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <Building2 className="mx-auto h-7 w-7 text-slate-400" />
-          <p className="mt-2 text-sm font-semibold text-slate-800">
+          <p className="mt-2 text-sm font-medium text-slate-800">
             No vendors found yet
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -120,7 +115,7 @@ export default function VendorsView({ onOpenDocument }: VendorsViewProps) {
                 <button
                   type="button"
                   onClick={() => setExpandedKey(isOpen ? null : v.gstin_key)}
-                  className="flex w-full flex-wrap items-center justify-between gap-4 px-4 py-4 text-left hover:bg-slate-50/70 sm:px-5"
+                  className="flex w-full flex-wrap items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-slate-50 sm:px-5"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
